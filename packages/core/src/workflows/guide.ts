@@ -9,10 +9,10 @@ Goal: a workspace another person can read, debug and extend. The rules below are
 1. workspace.describe, then objects.get on every object you touch (field keys, select options, unique fields).
 2. Start from an example: workflows.examples (inbound-lead, company-enrichment, weekly-digest). Each one is a full set: objects, webhook, functions and workflow definition. Adapt slugs, field keys and domains to the workspace.
 3. blocks.list for the native blocks and their input schemas.
-4. functions.save, then functions.test { dryRun: true } on every function.
-5. workflows.create, workflows.validate (errors and warnings empty), workflows.dry_run, runs.start { test: true }, runs.get. Fix and repeat, then workflows.activate.
-6. workspace.purge_test to remove test data.
-7. notes.save on each workflow and function you built: the why (decisions, local conventions, known pitfalls), not the structure. The next agent reads it with notes.list.
+4. functions.save with a one-line description field, then functions.test { dryRun: true } on every function.
+5. workflows.create with a one-line description field, workflows.validate (errors and warnings empty), workflows.dry_run, runs.start { test: true }, runs.get. Fix and repeat.
+6. Handover (required): notes.save on each workflow and function you built: the why (decisions, local conventions, known pitfalls), not the structure. The next agent reads it with notes.list. workflows.activate refuses (missing_handover) a workflow, or any fn.* it calls, that has neither a description nor a note.
+7. workflows.activate, then workspace.purge_test to remove test data.
 
 ## Native block or function
 - Use a native block when one exists: record.search, record.upsert, record.update, condition, switch, list.*, data.transform, date, http.request, event.emit, ai.*, human.approve, wait, workflow.run, stop.error.

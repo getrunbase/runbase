@@ -436,22 +436,29 @@ const CTX_TEST = [
   /\bif\s*\(\s*!?\s*test\b|\btest\s*\?[^.?]|\btest\s*(&&|\|\|)/,
 ];
 
-// Missing note: the next agent has no record of the decisions.
+// No handover: neither a description nor a note, so the next agent has no
+// record of what the entity does or why. workflows.activate refuses it.
 export function lintNote(
-  kind: "workflow" | "function",
+  kind: "workflow" | "function" | "object",
   name: string,
   hasNote: boolean,
+  hasDescription = false,
 ): LintWarning[] {
-  return hasNote
-    ? []
-    : [
-        w(
-          `${kind}.noNote`,
-          name,
-          `The ${kind} "${name}" has no note.`,
-          `Call notes.save on the ${kind} with the why (decisions, local conventions, known pitfalls), not the structure.`,
-        ),
-      ];
+  if (hasNote || hasDescription) return [];
+  const fix =
+    kind === "workflow"
+      ? `workflows.update { id, description }`
+      : kind === "function"
+        ? `functions.update { name, description, ...current code and config }`
+        : `objects.update_schema { object, description }`;
+  return [
+    w(
+      `${kind}.noNote`,
+      name,
+      `The ${kind} "${name}" has no description and no note.`,
+      `Set a one-line description (${fix}) or call notes.save on the ${kind} with the why (decisions, local conventions, known pitfalls), not the structure.`,
+    ),
+  ];
 }
 
 type StepLike = {

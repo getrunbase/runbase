@@ -21,7 +21,15 @@ import { runtimeCsp, runtimeHtml, testHarness } from "@/lib/code-runtime";
 import { componentCss } from "@/lib/component-css";
 import { render } from "@getrunbase/core/render";
 import { lintFunction } from "@getrunbase/core/lint";
-import { run, must, runImage, viewports, themes, linted } from "./shared";
+import {
+  run,
+  must,
+  runImage,
+  viewports,
+  themes,
+  linted,
+  withHandover,
+} from "./shared";
 
 export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
   // Functions
@@ -66,9 +74,13 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
       inputSchema: functionInputSchema,
     },
     (input) =>
-      run(() =>
-        linted(ctx, lintFunction(input), () =>
-          functionsService.save(ctx, input),
+      run(async () =>
+        withHandover(
+          ctx,
+          "function",
+          await linted(ctx, lintFunction(input), () =>
+            functionsService.save(ctx, input),
+          ),
         ),
       ),
   );
@@ -81,9 +93,13 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
       inputSchema: functionInputSchema,
     },
     (input) =>
-      run(() =>
-        linted(ctx, lintFunction(input), () =>
-          functionsService.create(ctx, input),
+      run(async () =>
+        withHandover(
+          ctx,
+          "function",
+          await linted(ctx, lintFunction(input), () =>
+            functionsService.create(ctx, input),
+          ),
         ),
       ),
   );
@@ -95,9 +111,13 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
       inputSchema: functionInputSchema,
     },
     (input) =>
-      run(() =>
-        linted(ctx, lintFunction(input), () =>
-          functionsService.update(ctx, input),
+      run(async () =>
+        withHandover(
+          ctx,
+          "function",
+          await linted(ctx, lintFunction(input), () =>
+            functionsService.update(ctx, input),
+          ),
         ),
       ),
   );

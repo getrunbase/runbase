@@ -43,6 +43,8 @@ type ObjectInput = {
   slug: string;
   name: string;
   icon?: string | null;
+  // Handover summary: what the object holds, for the next agent.
+  description?: string | null;
   fields: Field[];
   // Database slug; missing = "Default" database.
   database?: string;
@@ -697,6 +699,7 @@ export const objectsService = {
           slug: input.slug,
           name: input.name,
           icon: input.icon ?? null,
+          description: input.description ?? null,
           fields,
         })
         .returning();

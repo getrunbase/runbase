@@ -34,7 +34,11 @@ const def = (n: number) => ({
 test("active workflow: untested update staged as a draft, dry run then activate promotes it", async () => {
   execFileSync("pnpm", ["db:migrate"], { stdio: "inherit" });
   const a = await owner("Stage");
-  const w = await wf.create(a, { name: "Stage", definition: def(1) });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Stage",
+    definition: def(1),
+  });
   assert.deepEqual(w.errors, []);
   await assert.rejects(
     wf.activateTested(a, "Stage"),
@@ -96,7 +100,11 @@ test("create and update return validation errors", async () => {
     ],
     next: { a: {} },
   };
-  const w = await wf.create(a, { name: "Val", definition: bad });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Val",
+    definition: bad,
+  });
   assert.ok(w.errors.length > 0);
   const u = (await wf.update(a, w.id, { definition: def(1) })) as unknown as {
     errors: string[];
@@ -143,7 +151,11 @@ test("dry run: webhook sample mapped to a synthetic record, shape checked", asyn
     ],
     next: { save: { created: ["note"], updated: ["note"] } },
   };
-  const w = await wf.create(a, { name: "Hook", definition });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Hook",
+    definition,
+  });
   // No webhook sample yet: skipped, not tested.
   const none = await wf.dryRunWorkflow(a, w.id);
   assert.equal(none!.tested, false);
@@ -198,7 +210,11 @@ test("dry run: schedule on an object samples matching records", async () => {
     },
     steps: [{ id: "s1", type: "wait", input: { duration: "1s" } }],
   };
-  const w = await wf.create(a, { name: "Cron", definition });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Cron",
+    definition,
+  });
   const empty = await wf.dryRunWorkflow(a, w.id);
   assert.equal(empty!.tested, false);
   assert.match(empty!.results[0]!.skipped!, /No deal record matches/);
@@ -234,7 +250,11 @@ test("dry run: failure after a simulated null output carries a pin hint", async 
     ],
     next: { call: { ok: ["wait"] } },
   };
-  const w = await wf.create(a, { name: "Pin", definition });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Pin",
+    definition,
+  });
   const dry = await wf.dryRunWorkflow(a, w.id);
   const r = dry!.results[0]!;
   assert.equal(dry!.tested, false, JSON.stringify(r));

@@ -58,6 +58,15 @@ test("workflow created, tested in dry run then activated through MCP", async () 
   });
   const wf = await call("workflows.create", { name: "Qualif", definition });
   assert.equal(wf.status, "draft");
+  // No description and no note yet: handover lint warning.
+  assert.ok(
+    wf.lint.some((l: { code: string }) => l.code === "workflow.noNote"),
+  );
+  const described = await call("workflows.update", {
+    id: wf.id,
+    description: "Routes hot leads to sales, the rest to nurture.",
+  });
+  assert.equal(described.lint, undefined);
 
   // Never tested: activation refused with the step to run.
   await assert.rejects(

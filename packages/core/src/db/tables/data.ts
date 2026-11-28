@@ -58,6 +58,7 @@ export const objects = pgTable(
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     icon: text("icon"),
+    description: text("description"),
     fields: jsonb("fields").notNull().default([]),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),

@@ -8,6 +8,8 @@ import { audit } from "../audit";
 import { track } from "../extensions";
 import {
   auditLog,
+  functions,
+  notes,
   runSteps,
   workflowRuns,
   workflows,
@@ -448,6 +450,88 @@ async function dryRunMany(
   return out;
 }
 
+// fn.<name> step types used anywhere in a definition (loops included).
+export function functionsUsed(definition: unknown): string[] {
+  const names = new Set<string>();
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (!v || typeof v !== "object") return;
+    const t = (v as { type?: unknown }).type;
+    if (typeof t === "string" && t.startsWith("fn.")) names.add(t.slice(3));
+    Object.values(v).forEach(walk);
+  };
+  walk(definition);
+  return [...names].sort();
+}
+
+// Handover gate (agents, MCP): the workflow and every function it calls
+// need a description or a note, so the next agent knows what they do.
+async function requireHandover(
+  ctx: TenantContext,
+  wf: { id: string; name: string; description?: string | null },
+  definition: Definition,
+) {
+  const fns = functionsUsed(definition);
+  const { noted, described } = await withTenant(ctx, async (tx) => {
+    const rows = await tx
+      .select({ type: notes.entityType, id: notes.entityId })
+      .from(notes)
+      .where(
+        and(
+          eq(notes.workspaceId, ctx.workspaceId),
+          inArray(notes.entityType, ["workflow", "function"]),
+        ),
+      );
+    const fnRows = fns.length
+      ? await tx
+          .select({
+            name: functions.name,
+            description: functions.description,
+          })
+          .from(functions)
+          .where(
+            and(
+              eq(functions.workspaceId, ctx.workspaceId),
+              inArray(functions.name, fns),
+            ),
+          )
+          .orderBy(desc(functions.version))
+      : [];
+    // Latest version first: its description wins.
+    const latest = new Map<string, string | null>();
+    for (const r of fnRows)
+      if (!latest.has(r.name)) latest.set(r.name, r.description);
+    return {
+      noted: new Set(rows.map((r) => `${r.type}:${r.id}`)),
+      described: new Set(
+        [...latest].filter(([, d]) => d?.trim()).map(([n]) => n),
+      ),
+    };
+  });
+  const missing: string[] = [];
+  const fixes: string[] = [];
+  if (!wf.description?.trim() && !noted.has(`workflow:${wf.id}`)) {
+    missing.push(`workflow "${wf.name}"`);
+    fixes.push(
+      `workflows.update { id: "${wf.id}", description: "..." } or notes.save { entity: { type: "workflow", ref: "${wf.id}" }, title, body }`,
+    );
+  }
+  for (const f of fns)
+    if (!described.has(f) && !noted.has(`function:${f}`)) {
+      missing.push(`function "${f}"`);
+      fixes.push(
+        `functions.update { name: "${f}", description: "...", ...current code and config } or notes.save { entity: { type: "function", ref: "${f}" }, title, body }`,
+      );
+    }
+  if (missing.length)
+    throw appError(
+      "workflows.missingHandover",
+      "Cannot activate: no description and no note on {missing}. The next agent or teammate needs to know what it does and why. Fix with: {fixes}",
+      { missing: missing.join(", "), fixes: fixes.join("; ") },
+      { kind: "missing_handover" },
+    );
+}
+
 export const workflowsService = {
   // Validation errors (graph, branches, inputs, conditions); [] = valid.
   validate: async (ctx: TenantContext, raw: unknown) => {
@@ -554,7 +638,11 @@ export const workflowsService = {
   },
   create: async (
     ctx: TenantContext,
-    input: { name: string; definition: Definition },
+    input: {
+      name: string;
+      description?: string | null;
+      definition: Definition;
+    },
   ) => {
     await requireScope(ctx, "write");
     const definition = await validate(ctx, input.definition);
@@ -566,6 +654,7 @@ export const workflowsService = {
           organizationId: ctx.organizationId,
           workspaceId: ctx.workspaceId,
           name: input.name,
+          description: input.description ?? null,
         })
         .returning();
       await addVersion(tx, ctx, wf!, definition);
@@ -585,7 +674,12 @@ export const workflowsService = {
   update: async (
     ctx: TenantContext,
     ref: string,
-    patch: { name?: string; status?: WorkflowStatus; definition?: Definition },
+    patch: {
+      name?: string;
+      description?: string | null;
+      status?: WorkflowStatus;
+      definition?: Definition;
+    },
   ) => {
     await requireScope(ctx, "write");
     const id = (await resolveId(ctx, ref)) ?? ref;
@@ -618,6 +712,9 @@ export const workflowsService = {
         .update(workflows)
         .set({
           ...(patch.name && { name: patch.name }),
+          ...(patch.description !== undefined && {
+            description: patch.description,
+          }),
           ...(patch.status && { status: patch.status }),
           currentVersion,
           updatedAt: new Date(),
@@ -642,7 +739,12 @@ export const workflowsService = {
   updateTested: async (
     ctx: TenantContext,
     ref: string,
-    patch: { name?: string; status?: WorkflowStatus; definition?: Definition },
+    patch: {
+      name?: string;
+      description?: string | null;
+      status?: WorkflowStatus;
+      definition?: Definition;
+    },
   ) => {
     await requireScope(ctx, "write");
     const wf = await withTenant(ctx, (tx) => load(tx, ctx, ref));
@@ -669,10 +771,16 @@ export const workflowsService = {
       // Live: stage the draft, the live version keeps running.
       const draftVersion = await withTenant(ctx, async (tx) => {
         const v = await addVersion(tx, ctx, wf, definition);
-        if (patch.name)
+        if (patch.name || patch.description !== undefined)
           await tx
             .update(workflows)
-            .set({ name: patch.name, updatedAt: new Date() })
+            .set({
+              ...(patch.name && { name: patch.name }),
+              ...(patch.description !== undefined && {
+                description: patch.description,
+              }),
+              updatedAt: new Date(),
+            })
             .where(inWs(ctx, id));
         await audit(tx, ctx, "workflow.stage", res(id), {
           version: v,
@@ -706,6 +814,18 @@ export const workflowsService = {
     }
     if (!(await withTenant(ctx, (tx) => isTested(tx, ctx, id, target))))
       throw await untested(ctx, wf, target);
+    if (targetDef)
+      await requireHandover(
+        ctx,
+        {
+          ...wf,
+          // A description sent with the activation counts.
+          ...(patch.description !== undefined && {
+            description: patch.description,
+          }),
+        },
+        targetDef,
+      );
     if (!draft) return workflowsService.update(ctx, id, patch);
     // Promote the tested draft and activate in one transaction.
     const warnings: ErrorItem[] = [];
@@ -720,6 +840,9 @@ export const workflowsService = {
         .update(workflows)
         .set({
           ...(patch.name && { name: patch.name }),
+          ...(patch.description !== undefined && {
+            description: patch.description,
+          }),
           status: "active",
           currentVersion: draft.version,
           updatedAt: new Date(),

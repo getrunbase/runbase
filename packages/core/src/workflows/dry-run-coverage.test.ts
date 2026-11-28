@@ -55,7 +55,11 @@ test("human.approve: coverage adds up across calls, pins keep the hash, per-reco
     // A single target id is accepted and stored as a list.
     next: { ask: { approved: "yes", rejected: ["no"] } },
   };
-  const w = await wf.create(a, { name: "Approve", definition });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Approve",
+    definition,
+  });
   const saved = (await wf.get(a, w.id))!;
   assert.deepEqual(saved.definition.next!.ask!.approved, ["yes"]);
 
@@ -87,7 +91,11 @@ test("human.approve: coverage adds up across calls, pins keep the hash, per-reco
     });
   const r1 = await up("m1");
   const r2 = await up("m2");
-  const w2 = await wf.create(a, { name: "Approve2", definition });
+  const w2 = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Approve2",
+    definition,
+  });
   const one = (await wf.dryRunWorkflow(a, w2.id, [
     { id: r1.record.id, pins: { ask: { branch: "approved" } } },
     { id: r2.record.id, pins: { ask: { branch: "rejected" } } },
@@ -117,7 +125,11 @@ test("switch: events cover every branch in one call; trigger.event without event
     ],
     next: { sw: { gold: ["vip"], else: ["std"] }, vip: { ok: ["ping"] } },
   };
-  const w = await wf.create(a, { name: "Switch", definition });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Switch",
+    definition,
+  });
   await assert.rejects(wf.dryRunWorkflow(a, w.id), {
     code: "workflows.dryRunEventMissing",
   });
@@ -133,7 +145,11 @@ test("switch: events cover every branch in one call; trigger.event without event
     duplicate: false,
   });
 
-  const w2 = await wf.create(a, { name: "Switch2", definition });
+  const w2 = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Switch2",
+    definition,
+  });
   const both = (await wf.dryRunWorkflow(a, w2.id, [], {
     events: [{ tier: "gold" }, { tier: "silver" }],
   }))!;
@@ -155,7 +171,11 @@ test("explicit empty branch = deliberate end; pinned stop.error = expected outco
     ],
     next: { c: { true: ["s2"], false: [] } },
   };
-  const w = await wf.create(a, { name: "Ends", definition });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Ends",
+    definition,
+  });
   const dry = (await wf.dryRunWorkflow(a, w.id))!;
   assert.equal(dry.tested, true);
   assert.match(dry.results[0]!.warnings!.join("\n"), /declared empty/);

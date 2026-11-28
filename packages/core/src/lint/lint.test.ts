@@ -227,6 +227,9 @@ test("notes: a workflow or function without a note warns", () => {
     "function.noNote",
   ]);
   assert.deepEqual(lintNote("function", "enrich", true), []);
+  assert.deepEqual(lintNote("workflow", "score", false, true), []);
+  assert.deepEqual(codes(lintNote("object", "deal", false)), ["object.noNote"]);
+  assert.match(lintNote("object", "deal", false)[0]!.hint, /description/);
 });
 
 test("workflows: record_updated loop and stage race", () => {
