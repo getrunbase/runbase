@@ -28,6 +28,9 @@ import { functionLogs, functions } from "../db/schema";
 import { withTenant, type TenantContext, type Tx } from "../tenant";
 
 export const functionInputSchema = z.object({
+  // Handover summary (what it does, for the next agent). Omitted on a new
+  // version: the previous description is kept.
+  description: z.string().trim().max(2000).nullish(),
   // Strict kebab-case: the name is used as is as a URL segment.
   name: z.string().superRefine((n, c) => {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(n))
@@ -120,14 +123,25 @@ function canonical(v: unknown): string {
 }
 function configHash(f: {
   code: string;
+  description?: string | null;
   inputSchema?: unknown;
   outputSchema?: unknown;
   permissions?: unknown;
   limits?: unknown;
 }) {
   const { code, inputSchema, outputSchema, permissions, limits } = f;
+  const description = f.description ?? null;
   return createHash("sha256")
-    .update(canonical({ code, inputSchema, outputSchema, permissions, limits }))
+    .update(
+      canonical({
+        code,
+        inputSchema,
+        outputSchema,
+        permissions,
+        limits,
+        description,
+      }),
+    )
     .digest("hex");
 }
 
@@ -428,6 +442,7 @@ export const functionsService = {
       // Idempotent: same code and config as the latest version = no new
       // version (agents often re-save unchanged functions).
       const latest = await find(tx, ctx, f.name);
+      if (f.description === undefined) f.description = latest?.description;
       if (latest && configHash(latest) === configHash(f))
         return { ...latest, unchanged: true as const };
       const row = await insert(tx, ctx, f);

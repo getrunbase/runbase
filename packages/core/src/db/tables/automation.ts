@@ -35,6 +35,8 @@ export const workflows = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    // Handover summary for the next agent or teammate (what it does).
+    description: text("description"),
     status: workflowStatus("status").notNull().default("draft"),
     currentVersion: integer("current_version").notNull().default(1),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -269,6 +271,8 @@ export const functions = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     version: integer("version").notNull(),
+    // Handover summary carried by each version (latest wins).
+    description: text("description"),
     code: text("code").notNull(),
     inputSchema: jsonb("input_schema").notNull(),
     outputSchema: jsonb("output_schema").notNull(),
