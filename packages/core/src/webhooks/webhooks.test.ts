@@ -220,7 +220,7 @@ test("batch: one event per element (splitPath, root array), deduplicated per ele
   assert.equal(items.length, 2);
 });
 
-test("sample written after deduplication, option without storage, test mode without event", async () => {
+test("sample written after deduplication, option without storage, test mode flags the event", async () => {
   const ctx = await owner("HookSample");
   await secretsService.set(ctx, "K", "k");
   const hook = await webhooksService.create(ctx, {

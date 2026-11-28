@@ -401,11 +401,13 @@ export async function receiveWebhook(
       : own != null && own !== ""
         ? own
         : headerId && `${headerId}:${i}`;
-    // `id+hash`: key = id + fingerprint of the element content.
+    // `id+hash`: key = id + fingerprint of the element content. Test URL
+    // keys have their own namespace (the live `x-runbase-test` header keeps
+    // `webhook:`), so a test call never consumes the live dedupe id.
     const key =
       o.dedupe === "none" || ext == null || ext === ""
         ? null
-        : `${test ? "webhook-test" : "webhook"}:${hook.id}:${String(ext)}` +
+        : `${opts.test ? "webhook-test" : "webhook"}:${hook.id}:${String(ext)}` +
           (o.dedupe === "id+hash"
             ? `:${createHash("sha256").update(JSON.stringify(item)).digest("hex").slice(0, 32)}`
             : "");
