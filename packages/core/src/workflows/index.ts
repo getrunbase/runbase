@@ -814,7 +814,18 @@ export const workflowsService = {
     }
     if (!(await withTenant(ctx, (tx) => isTested(tx, ctx, id, target))))
       throw await untested(ctx, wf, target);
-    if (targetDef) await requireHandover(ctx, wf, targetDef);
+    if (targetDef)
+      await requireHandover(
+        ctx,
+        {
+          ...wf,
+          // A description sent with the activation counts.
+          ...(patch.description !== undefined && {
+            description: patch.description,
+          }),
+        },
+        targetDef,
+      );
     if (!draft) return workflowsService.update(ctx, id, patch);
     // Promote the tested draft and activate in one transaction.
     const warnings: ErrorItem[] = [];

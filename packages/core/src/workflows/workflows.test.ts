@@ -241,4 +241,13 @@ test("activation gate: workflow and its functions need a description or a note",
     body: "Waits one second.",
   });
   assert.equal((await wf.activateTested(a, w2.id))!.status, "active");
+
+  // A description sent with the activation itself counts.
+  const w3 = await wf.create(a, { name: "Inline", definition: def(1) });
+  await wf.dryRunWorkflow(a, w3.id);
+  const on = await wf.updateTested(a, w3.id, {
+    status: "active",
+    description: "Waits one second.",
+  });
+  assert.equal(on!.status, "active");
 });
