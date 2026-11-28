@@ -7,7 +7,7 @@ description: "Les outils page.* du serveur MCP de Runbase, générés à partir 
 
 ## page.create
 
-Crée une page à partir d'un paquet TSX (brouillon ; `publish: true` publie immédiatement). Les composants partagés sont des fichiers du paquet (par exemple components/card.tsx).
+Crée une page à partir d'un paquet TSX (brouillon). Les composants partagés sont des fichiers du paquet (par exemple components/card.tsx). Renvoie la page, `errors` (erreurs de compilation côté serveur, file:line:col) et `warnings` (vérifications statiques, file:line [rule] : valeurs Tailwind arbitraires, classes de palette, options de select codées en dur, regroupement côté client, `any` autour des résultats du SDK, états de chargement, vide ou erreur manquants) : corrigez-les avec page.update. `publish: true` ne publie que si le paquet compile ; préférez page.screenshot \{draft: true\} puis page.publish.
 
 | Nom           | Type    | Requis | Description                                                                                                                                                                                                                                                        |
 | ------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -26,7 +26,7 @@ Supprime une page et ses versions.
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    | Identifiant de la page                                                             |
+| `id`        | string | oui    | Identifiant ou nom de la page (voir page.list)                                     |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## page.discard
@@ -35,7 +35,7 @@ Abandonne le brouillon d'une page : elle revient à la version publiée.
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    | Identifiant de la page                                                             |
+| `id`        | string | oui    | Identifiant ou nom de la page (voir page.list)                                     |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## page.errors
@@ -44,7 +44,7 @@ Erreurs d'exécution récentes d'une page dans le navigateur (erreurs non interc
 
 | Nom         | Type    | Requis | Description                                                                        |
 | ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string  | oui    | Identifiant de la page                                                             |
+| `id`        | string  | oui    | Identifiant ou nom de la page (voir page.list)                                     |
 | `draft`     | boolean | non    |                                                                                    |
 | `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
@@ -61,11 +61,11 @@ Paquets de pages de référence construits sur @getrunbase/kit (crm, kanban, das
 
 ## page.get
 
-Lit le paquet d'une page (fichiers, entrée, dépendances, permissions) : la version publiée vue par les utilisateurs (null si jamais publiée), ou le brouillon avec `draft: true` (hasDraft = brouillon en attente de page.publish).
+Lit le paquet d'une page (files, entry, deps, permissions) : la version publiée vue par les utilisateurs, ou le brouillon avec `draft: true` (hasDraft = brouillon en attente de page.publish). `bundle` = \{ok, errors\} est l'état de compilation côté serveur de ce paquet (erreurs au format file:line:col). Une page jamais publiée renvoie not_found sans `draft` : lisez-la avec `draft: true`.
 
 | Nom         | Type    | Requis | Description                                                                        |
 | ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string  | oui    | Identifiant de la page                                                             |
+| `id`        | string  | oui    | Identifiant ou nom de la page (voir page.list)                                     |
 | `draft`     | boolean | non    |                                                                                    |
 | `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
@@ -87,12 +87,13 @@ Liste les pages de l'espace de travail.
 
 ## page.publish
 
-Publie le brouillon d'une page : il devient la version vue par les utilisateurs. Sans brouillon, ne change rien.
+Publie le brouillon d'une page : il devient la version vue par les utilisateurs. Sans brouillon, ne change rien. Refusé quand le brouillon ne compile pas (toujours) ou, sans `force: true`, quand le brouillon n'a pas pu être rendu (service de rendu indisponible : le rendu n'a pas été vérifié) ou s'affiche avec des erreurs (erreurs de rendu ou page.errors signalées pendant la vérification).
 
-| Nom         | Type   | Requis | Description                                                                        |
-| ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    | Identifiant de la page                                                             |
-| `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom         | Type    | Requis | Description                                                                                                                                                |
+| ----------- | ------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | string  | oui    | Identifiant ou nom de la page (voir page.list)                                                                                                             |
+| `force`     | boolean | non    | publier même si le brouillon n'a pas été rendu (moteur de rendu indisponible) ou s'affiche avec des erreurs ; les erreurs de compilation refusent toujours |
+| `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)                                                                         |
 
 ## page.restore
 
@@ -100,17 +101,17 @@ Restaure une ancienne version : crée une nouvelle version publiée avec ses fic
 
 | Nom         | Type    | Requis | Description                                                                        |
 | ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string  | oui    | Identifiant de la page                                                             |
+| `id`        | string  | oui    | Identifiant ou nom de la page (voir page.list)                                     |
 | `version`   | integer | oui    |                                                                                    |
 | `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## page.screenshot
 
-Capture d'écran PNG d'une page enregistrée telle que la voit un utilisateur (vraies données de l'espace de travail, composants de code compris), en lecture seule : les actions et les workflows ne sont pas exécutés. `draft: true` capture le brouillon (après page.update, avant page.publish). Attend que chaque composant de code ait fini son rendu et que les chargements (squelettes) aient disparu (8 s maximum). Compte utilisateur (OAuth) ou clé d'API. Renvoie l'image puis \{errors, console\} ; errors inclut les erreurs des composants de code (aussi enregistrées dans errors.list, source component). À utiliser après page.create/update pour vérifier le rendu (ordinateur et mobile).
+Capture PNG d'une page enregistrée telle qu'un utilisateur la voit (données réelles de l'espace de travail, composants de code inclus), en lecture seule : les actions et les workflows ne sont pas exécutés. `draft: true` capture le brouillon (après page.update, avant page.publish). Attend que chaque composant de code ait fini son rendu et que les indicateurs de chargement (skeletons) aient disparu (8 s max). Compte utilisateur (OAuth) ou clé d'API. Renvoie l'image puis \{errors, console\} ; errors inclut les erreurs des composants de code (aussi enregistrées dans errors.list, source component). À utiliser après page.create/update pour vérifier le rendu (ordinateur et mobile). Quand le service de rendu est indisponible, ne renvoie pas d'image mais \{rendered: false, notice, compile: \{ok, errors\}\} : le paquet a été compilé, le rendu n'a pas été vérifié.
 
 | Nom              | Type    | Requis | Description                                                                                                                                                                                          |
 | ---------------- | ------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`             | string  | oui    | Identifiant de la page                                                                                                                                                                               |
+| `id`             | string  | oui    | Identifiant ou nom de la page (voir page.list)                                                                                                                                                       |
 | `draft`          | boolean | non    | capturer le brouillon                                                                                                                                                                                |
 | `params`         | object  | non    | Paramètres d'URL, par exemple \{"id": "&lt;recordId&gt;"\}                                                                                                                                           |
 | `componentState` | object  | non    | État useParam des blocs de code : \{&lt;blockId&gt;: \{&lt;key&gt;: value\}\} (identique aux paramètres d'URL c.&lt;blockId&gt;.&lt;key&gt;=&lt;JSON&gt;), par exemple \{"app": \{"tab": "deals"\}\} |
@@ -124,23 +125,25 @@ Capture d'écran PNG d'une page enregistrée telle que la voit un utilisateur (v
 Compile et affiche un composant. Sans `screenshot` : renderToString (bac à sable sans réseau ni effets) avec un SDK fictif servant `data` = \{&lt;object id&gt;: rows[], records?: \{&lt;id&gt;: record\}, timeline?: \{&lt;recordId&gt;: events[]\}, objects?: \{&lt;id&gt;: \{name, fields\}\}, user?\} (filter, q, sort, pagination, groupBy/aggregate appliqués en mémoire ; page.examples fournit des `data` complètes) ; renvoie \{errors, html, sdkCalls\}, chaque appel SDK hors permissions étant marqué `denied`.
 Avec `screenshot` : vrai rendu dans Chromium headless (runtime iframe, CSS compilé, effets exécutés, pas de réseau) ; renvoie une image PNG par viewport × thème, puis \{errors, console, sdkCalls\}. `screenshot.data` : "mock" (par défaut, sert `data`) ou "live" (vraies lectures dans l'espace de travail selon les permissions ; actions, workflows et écritures simulés). Regardez toujours les captures ordinateur ET mobile.
 
-| Nom           | Type   | Requis | Description                                                                        |
-| ------------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `source`      | string | oui    | TSX à tester                                                                       |
-| `edits`       | array  | non    | Remplacements \{old, new\} appliqués à `source`                                    |
-| `props`       | object | non    |                                                                                    |
-| `data`        | object | non    |                                                                                    |
-| `permissions` | object | non    |                                                                                    |
-| `screenshot`  | object | non    |                                                                                    |
-| `workspace`   | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom           | Type   | Requis | Description                                                                                                                                                        |
+| ------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `source`      | string | non    | TSX à tester (un seul composant) ; ou passez `files`                                                                                                               |
+| `files`       | object | non    | Paquet TSX à tester, même forme que page.create : \{"index.tsx": "…", "components/card.tsx": "…"\} ; compilé avec la même configuration navigateur que page.create |
+| `entry`       | string | non    | fichier d'entrée de `files` (index.tsx par défaut)                                                                                                                 |
+| `edits`       | array  | non    | Remplacements \{old, new\} appliqués à `source`                                                                                                                    |
+| `props`       | object | non    |                                                                                                                                                                    |
+| `data`        | object | non    |                                                                                                                                                                    |
+| `permissions` | object | non    |                                                                                                                                                                    |
+| `screenshot`  | object | non    |                                                                                                                                                                    |
+| `workspace`   | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)                                                                                 |
 
 ## page.update
 
-Met à jour une page. Le nom et l'icône s'appliquent immédiatement. `changes` est un correctif de fichiers appliqué dans l'ordre au brouillon, tout ou rien : \{op: write, path, source\} crée ou remplace un fichier, \{op: edit, path, old, new\} remplace un texte présent une seule fois, \{op: rename, from, to\} (l'entrée suit), \{op: delete, path\} (pas l'entrée). `files` remplace tout le paquet. Les modifications du brouillon restent invisibles pour les utilisateurs jusqu'à page.publish (`publish: true` publie immédiatement). Le paquet est recompilé : renvoie \{page, errors\} (erreurs de compilation, file:line), puis, sauf `review: false` ou erreurs de compilation, `review` = \{a11y (violations axe), pageErrors (erreurs d'exécution), renderErrors, warnings\} suivi des captures ordinateur et mobile du brouillon.
+Met à jour une page. Le nom et l'icône s'appliquent immédiatement. `changes` est un patch de fichiers appliqué dans l'ordre au brouillon, en tout ou rien : \{op: write, path, source\} crée ou remplace un fichier, \{op: edit, path, old, new\} remplace un texte présent une seule fois, \{op: rename, from, to\} (l'entrée suit), \{op: delete, path\} (pas l'entrée). `files` remplace tout le paquet. Les modifications du brouillon restent invisibles pour les utilisateurs jusqu'à page.publish. Le paquet est recompilé : renvoie \{page, errors, warnings\} (erreurs de compilation et avertissements des vérifications statiques, file:line), puis, sauf avec `review: false` ou en cas d'erreurs de compilation, `review` = \{a11y (violations axe), pageErrors (erreurs d'exécution), renderErrors, warnings\} suivi de captures du brouillon sur ordinateur et mobile. `publish: true` publie après le même contrôle que page.publish : aucune erreur de compilation, et un brouillon rendu sans erreur (ou `force: true`) ; sinon `published: false` et `publishBlocked` en donne la raison.
 
 | Nom           | Type    | Requis | Description                                                                                                                                                                                                                                                        |
 | ------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`          | string  | oui    | Identifiant de la page                                                                                                                                                                                                                                             |
+| `id`          | string  | oui    | Identifiant ou nom de la page (voir page.list)                                                                                                                                                                                                                     |
 | `name`        | string  | non    |                                                                                                                                                                                                                                                                    |
 | `icon`        | string  | non    | Icône Lucide de la page dans la navigation (kebab-case, par exemple users, shopping-cart, kanban, chart-line ; voir lucide.dev/icons). Choisissez l'icône la plus adaptée au contenu de la page. Par défaut : layout-dashboard.                                    |
 | `changes`     | array   | non    |                                                                                                                                                                                                                                                                    |
@@ -149,6 +152,7 @@ Met à jour une page. Le nom et l'icône s'appliquent immédiatement. `changes` 
 | `deps`        | object  | non    |                                                                                                                                                                                                                                                                    |
 | `permissions` | object  | non    | Permissions SDK déclarées par la page : \{ objects, write, workflows, files, ai \}. `ai` = configurations d'IA pour useAI : \{ "default": \{ provider, model, secret \}, "&lt;name&gt;": \{...\} \} (pas d'IA par défaut de l'espace de travail).                  |
 | `publish`     | boolean | non    |                                                                                                                                                                                                                                                                    |
+| `force`       | boolean | non    | publier même si le brouillon n'a pas été rendu (moteur de rendu indisponible) ou s'affiche avec des erreurs ; les erreurs de compilation refusent toujours                                                                                                         |
 | `review`      | boolean | non    | revue automatique du brouillon (true par défaut, ignorée en cas d'erreurs de compilation) : captures ordinateur et mobile, violations axe-core et erreurs d'exécution                                                                                              |
 | `workspace`   | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)                                                                                                                                                                                 |
 
@@ -158,5 +162,5 @@ Versions publiées d'une page.
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    | Identifiant de la page                                                             |
+| `id`        | string | oui    | Identifiant ou nom de la page (voir page.list)                                     |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |

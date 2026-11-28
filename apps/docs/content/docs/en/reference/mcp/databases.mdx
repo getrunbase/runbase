@@ -7,11 +7,11 @@ description: "The databases.* tools of the Runbase MCP server, generated from th
 
 ## databases.create
 
-Creates a database. Put objects in it with objects.create (database field).
+Creates a database. Put objects in it with objects.create (database field). slug is optional: derived from name (snake_case) when omitted.
 
 | Name          | Type   | Required | Description                                      |
 | ------------- | ------ | -------- | ------------------------------------------------ |
-| `slug`        | string | yes      |                                                  |
+| `slug`        | string | no       |                                                  |
 | `name`        | string | yes      |                                                  |
 | `icon`        | string | no       |                                                  |
 | `description` | string | no       |                                                  |
