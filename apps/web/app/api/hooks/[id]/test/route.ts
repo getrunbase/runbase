@@ -1,5 +1,6 @@
-// Webhook test URL: signature checked, sample stored for the
-// mapping, no event pushed (no workflow started). Capped read.
+// Webhook test URL: same processing as the live URL, but events, records
+// and runs are flagged test (workspace.purge_test). Capped read.
+import { checkWebhookMapping } from "@getrunbase/core/triggers";
 import { receiveWebhook } from "@getrunbase/core/webhooks";
 import { BodyTooLarge, readBounded, tooLarge } from "@/lib/request-limits";
 
@@ -17,6 +18,7 @@ export async function POST(
   }
   const res = await receiveWebhook(id, body, Object.fromEntries(req.headers), {
     test: true,
+    check: checkWebhookMapping,
   });
   return Response.json(res.body, { status: res.status });
 }

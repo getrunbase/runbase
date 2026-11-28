@@ -30,7 +30,7 @@ Goal: a workspace another person can read, debug and extend. The rules below are
 ## Triggers: react, do not poll
 - Work on a record when it changes: trigger.record_created, trigger.record_updated { fields: [...] } (list the fields, otherwise every change triggers).
 - External systems: webhooks.create + trigger.webhook (mapping + match on a unique field) instead of a cron that polls an API.
-- Test a webhook before mapping it: webhooks.test sends a signed sample payload (or have the sender call the test URL, testPath, which stores the sample without starting a run), then webhooks.list shows the sample to write mapping and match. Never guess payload paths.
+- Test a webhook before mapping it: webhooks.test sends a signed sample payload (or have the sender call the test URL, testPath, which stores the sample and runs the workflow as a test run, removed by workspace.purge_test), then webhooks.list shows the sample to write mapping and match. Never guess payload paths.
 - Never chain staggered crons that read a status set by another cron ("every 5 min, pick rows where status = to_enrich"). Use record or event triggers, or event.emit to hand off to the next workflow.
 - trigger.schedule is for time-based jobs only: digests, reports, reminders, cleanups. Set timezone.
 - Several runs on the same record or account: set concurrencyKey ("{{record.id}}").
