@@ -16,7 +16,7 @@
     "produces": "Produces the <code>{event}</code> event, signed with the <code>{secret}</code> credential.",
     "url": "URL to give the tool",
     "copyUrl": "Copy URL",
-    "testUrl": "Test URL (runs nothing)",
+    "testUrl": "Test URL (test runs only)",
     "copyTestUrl": "Copy test URL",
     "sample": "Last payload received · {date}",
     "clearSample": "Clear sample",
