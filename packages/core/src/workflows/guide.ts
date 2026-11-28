@@ -36,7 +36,7 @@ Goal: a workspace another person can read, debug and extend. The rules below are
 - Several runs on the same record or account: set concurrencyKey ("{{record.id}}").
 
 ## Errors fail the run
-- A function signals failure with \`return { ok: false, error: "message" }\` or by throwing. The step is retried (retry { attempts, backoff }), then the run fails and the error appears in errors.list.
+- A function signals failure by throwing (\`throw new Error("message")\`), never by returning \`{ ok: false }\`. The step is retried (retry { attempts, backoff }), then the run fails and the error appears in errors.list.
 - Never write an error message into a record field (notes, status text, last_error) and return success. Never swallow an exception with an empty catch.
 - Expected business outcomes are branches, not errors: declare \`branch\` with an enum in the outputSchema (for example ["found", "not_found"]) and connect each branch in \`next\`.
 - Use stop.error in the workflow to fail a run on purpose with a clear message.

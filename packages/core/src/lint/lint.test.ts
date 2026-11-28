@@ -125,6 +125,26 @@ test("functions: wildcard domain, empty outputSchema, length, error write", () =
   );
 });
 
+test("functions: returning { ok: false } warns to throw", () => {
+  const clean = {
+    outputSchema: { type: "object", properties: { score: { type: "number" } } },
+    permissions: { domains: ["api.x.io"] },
+  };
+  const soft = `export default async () => {
+  const r = await fetch("https://api.x.io");
+  if (!r.ok) return { ok: false, error: "api down" };
+  return { ok: true };
+}`;
+  const ws = lintFunction({ ...clean, code: soft });
+  assert.ok(codes(ws).includes("function.softError"));
+  assert.match(ws.find((x) => x.code === "function.softError")!.hint!, /throw/);
+  assert.ok(
+    !codes(
+      lintFunction({ ...clean, code: "if (!r.ok) throw new Error('x')" }),
+    ).includes("function.softError"),
+  );
+});
+
 test("objects: mixed option casing warns", () => {
   assert.deepEqual(
     codes(
