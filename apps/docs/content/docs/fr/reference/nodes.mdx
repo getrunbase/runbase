@@ -1877,3 +1877,33 @@ Branches : `ok`.
   "additionalProperties": false
 }
 ```
+
+### node.telegram.send_message
+
+**Envoyer un message Telegram**. Envoie un message depuis un bot Telegram vers une conversation. chatId est un identifiant de conversation numérique ou @nomducanal. parseMode met en forme le texte (MarkdownV2, HTML ou Markdown).
+
+Branches : `ok`.
+
+#### Entrée
+
+| Nom         | Type   | Requis | Description                                           |
+| ----------- | ------ | ------ | ----------------------------------------------------- |
+| `chatId`    | union  | oui    |                                                       |
+| `text`      | string | oui    |                                                       |
+| `parseMode` | string | non    | Valeurs possibles : `MarkdownV2`, `HTML`, `Markdown`. |
+
+#### Sortie
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "messageId": {
+      "type": "number"
+    }
+  },
+  "required": ["messageId"],
+  "additionalProperties": false
+}
+```
