@@ -7,16 +7,17 @@ description: "The objects.* tools of the Runbase MCP server, generated from thei
 
 ## objects.create
 
-Creates an object. Field types: text, number, bool, date, select, multi_select, email, url, json, ref, refs, currency \{ currency?: 'EUR' \}, percent (12.5 = 12.5%), phone, rating \{ scale?: 5 \}, user, file (list of \{ key, name, size, type \} returned by files.upload). Computed (input value ignored): formula \{ formula: 'amount _ qty', result?: text|number|bool|date \} recomputed on every write (operators + - _ / % = != &lt; &gt; and or not, functions if, concat, round, abs, min, max, upper, lower, len, coalesce, empty, today, days_between); lookup \{ through, field \} and rollup \{ through, op: count|sum|avg|min|max, field? \} computed on read (through = ref/refs field, or slug of an object that points to this one); created_at, updated_at, created_by, autonumber. Per-field validation: required, pattern (regex), minLength, maxLength, min, max; default = value set on creation. `unique: true` (text, email, url, number, phone): unique value in the database, even under concurrent writes (two simultaneous webhooks for the same email -&gt; a single record, or a conflict error without match); serves as the `match` key for records.upsert. Email compared in lowercase.
+Creates an object. Slugs are singular snake_case English (contact, deal, invoice_line: one record = one contact); a plural slug is refused with the singular as suggestion. Field types: text, number, bool, date, select, multi_select, email, url, json, ref, refs, currency \{ currency?: 'EUR' \}, percent (12.5 = 12.5%), phone, rating \{ scale?: 5 \}, user, file (list of \{ key, name, size, type \} returned by files.upload). Computed (input value ignored): formula \{ formula: 'amount _ qty', result?: text|number|bool|date \} recomputed on every write (operators + - _ / % = != &lt; &gt; and or not, functions if, concat, round, abs, min, max, upper, lower, len, coalesce, empty, today, days_between); lookup \{ through, field \} and rollup \{ through, op: count|sum|avg|min|max, field? \} computed on read (through = ref/refs field, or slug of an object that points to this one); created_at, updated_at, created_by, autonumber. Per-field validation: required, pattern (regex), minLength, maxLength, min, max; default = value set on creation. `unique: true` (text, email, url, number, phone): unique value in the database, even under concurrent writes (two simultaneous webhooks for the same email -&gt; a single record, or a conflict error without match); serves as the `match` key for records.upsert. Email compared in lowercase. Returns `lint` warnings (\{ code, path, message, hint \}) when slugs, keys or options break workspace standards (snake_case English keys, plain options in one style and one language). Fix them while the object is empty by recreating it (objects.delete, objects.create); once it holds data: field key with objects.migrate rename, slug with objects.migrate rename_slug, options with objects.migrate update (dryRun: true first).
 
-| Name        | Type   | Required | Description                                      |
-| ----------- | ------ | -------- | ------------------------------------------------ |
-| `slug`      | string | yes      |                                                  |
-| `name`      | string | yes      |                                                  |
-| `icon`      | string | no       |                                                  |
-| `fields`    | array  | yes      |                                                  |
-| `database`  | string | no       | Database slug (default: the default database)    |
-| `workspace` | string | no       | Workspace id or name (default: active workspace) |
+| Name          | Type   | Required | Description                                                    |
+| ------------- | ------ | -------- | -------------------------------------------------------------- |
+| `slug`        | string | yes      |                                                                |
+| `name`        | string | yes      |                                                                |
+| `icon`        | string | no       |                                                                |
+| `description` | union  | no       | One-line handover summary: what one record is and who uses it. |
+| `fields`      | array  | yes      |                                                                |
+| `database`    | string | no       | Database slug (default: the default database)                  |
+| `workspace`   | string | no       | Workspace id or name (default: active workspace)               |
 
 ## objects.delete
 
@@ -68,7 +69,7 @@ Lists the workspace objects (record types) and their fields.
 
 ## objects.migrate
 
-Evolves an object's schema while carrying the data over. op: rename \{ field, to, label? \} (values copied); change_type \{ field, type, options?, object?, dropInvalid? \} (values converted; refused if invalid values remain, unless dropInvalid empties them); add \{ field: definition, default? \} (default written to existing records, mandatory if required); require \{ field, default? \} (default for empty records); delete \{ field \} (purged from records). Always call with dryRun: true first: returns \{ records, touched, invalid, samples \}.
+Evolves an object's schema while carrying the data over. op: rename \{ field, to, label? \} (values copied; rewrites the formulas, lookups and rollups that read it); change_type \{ field, type, options?, object?, dropInvalid?, map?, caseInsensitive? \} (values converted; map rewrites values first, e.g. \{ Won: 'won' \}; caseInsensitive matches map keys and select options ignoring case; refused if invalid values remain, unless dropInvalid empties them); update \{ field, label?, options?, expression?, validation?, dropInvalid? \} (field properties merged, existing values checked); add \{ field: definition, default? \} (default written to existing records, mandatory if required); require \{ field, default? \} (default for empty records); delete \{ field, force? \} (purged from records; refused while a formula, lookup or rollup uses it, unless force); rename_slug \{ to \} (object slug renamed; refused while other objects point to it). Always call with dryRun: true first: returns \{ records, touched, invalid, samples, dependents, examples: [\{ id, before, after, computed: [\{ field, before, after \}] \}] \}.
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
@@ -79,12 +80,13 @@ Evolves an object's schema while carrying the data over. op: rename \{ field, to
 
 ## objects.update_schema
 
-Replaces an object's schema (fields), and optionally its name or icon. Same types as objects.create; an added or changed formula is recomputed on existing records.
+Replaces an object's schema (fields), and optionally its name, icon or description. Same types as objects.create; an added or changed formula is recomputed on existing records.
 
-| Name        | Type   | Required | Description                                      |
-| ----------- | ------ | -------- | ------------------------------------------------ |
-| `object`    | string | yes      | Object slug or id (uuid)                         |
-| `fields`    | array  | no       |                                                  |
-| `name`      | string | no       |                                                  |
-| `icon`      | string | no       |                                                  |
-| `workspace` | string | no       | Workspace id or name (default: active workspace) |
+| Name          | Type   | Required | Description                                                    |
+| ------------- | ------ | -------- | -------------------------------------------------------------- |
+| `object`      | string | yes      | Object slug or id (uuid)                                       |
+| `fields`      | array  | no       |                                                                |
+| `name`        | string | no       |                                                                |
+| `icon`        | string | no       |                                                                |
+| `description` | union  | no       | One-line handover summary: what one record is and who uses it. |
+| `workspace`   | string | no       | Workspace id or name (default: active workspace)               |

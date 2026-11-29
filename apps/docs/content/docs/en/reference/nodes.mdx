@@ -106,7 +106,7 @@ Branches: `ok`.
 
 ### condition
 
-**Condition (yes / no)**. Checks one or more rules on the record (relations included), or compares any run value (\{ left: "\{\{steps.x.output.y\}\}", op, right \}): continues on Yes if true, otherwise on No.
+**Condition (yes / no)**. Checks one or more rules on the record (relations included), or compares any run value (\{ left: "\{\{steps.x.output.y\}\}", op, right \}; op regex takes flags: "i" or caseInsensitive: true): continues on Yes if true, otherwise on No.
 
 Branches: `true`, `false`.
 
@@ -319,6 +319,37 @@ Branches: `approved`, `rejected`, `expired`.
   "type": "object",
   "properties": {
     "message": {
+      "type": "string"
+    },
+    "approved": {
+      "type": "boolean"
+    },
+    "by": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "apiKeyId": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": ["scopes"],
+      "additionalProperties": false
+    },
+    "decidedAt": {
+      "type": "string"
+    },
+    "comment": {
       "type": "string"
     }
   },
@@ -548,7 +579,7 @@ Branches: `ok`.
 
 ### loop
 
-**Loop**. Repeats a sequence of steps for each item of a list.
+**Loop**. Repeats the steps of `do` for each item of `items`. Inside `do`: \{\{item\}\} (current item, e.g. \{\{item.id\}\} or \{\{item.data.email\}\} for a record), \{\{index\}\} (0-based) and \{\{steps.&lt;id&gt;.output\}\} of the iteration. Dedupe example: items "\{\{steps.dupes.output.records\}\}", do [\{ id: "merge", type: "record.merge", input: \{ keep: "\{\{record.id\}\}", merge: ["\{\{item.id\}\}"] \} \}]. After the loop: \{\{steps.&lt;loop id&gt;.output.results\}\}.
 
 Branches: `done`.
 
@@ -860,10 +891,11 @@ Branches: `ok`.
 
 #### Input
 
-| Name       | Type   | Required | Description |
-| ---------- | ------ | -------- | ----------- |
-| `recordId` | string | yes      |             |
-| `data`     | object | yes      |             |
+| Name        | Type    | Required | Description |
+| ----------- | ------- | -------- | ----------- |
+| `recordId`  | string  | yes      |             |
+| `data`      | object  | yes      |             |
+| `skipEmpty` | boolean | no       |             |
 
 #### Output
 
@@ -893,12 +925,13 @@ Branches: `created`, `updated`.
 
 #### Input
 
-| Name         | Type   | Required | Description |
-| ------------ | ------ | -------- | ----------- |
-| `object`     | string | yes      |             |
-| `data`       | object | yes      |             |
-| `match`      | string | no       |             |
-| `externalId` | string | no       |             |
+| Name         | Type    | Required | Description |
+| ------------ | ------- | -------- | ----------- |
+| `object`     | string  | yes      |             |
+| `data`       | object  | yes      |             |
+| `match`      | string  | no       |             |
+| `externalId` | string  | no       |             |
+| `skipEmpty`  | boolean | no       |             |
 
 #### Output
 
@@ -948,7 +981,7 @@ Branches: .
 
 ### switch
 
-**Switch**. Routes to a branch based on a record field's value, or on any run value (\{ value: "\{\{steps.x.output.y\}\}", cases \}): one case per value, then Otherwise.
+**Switch**. Routes to a branch based on a record field's value, or on any run value (\{ value: "\{\{steps.x.output.y\}\}", cases \}): one case per value. No match takes the branch named `else` (shown as Otherwise in the editor; never `default` or `otherwise`).
 
 Branches: dynamic (from the configuration).
 

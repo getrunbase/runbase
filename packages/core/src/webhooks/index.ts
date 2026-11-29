@@ -13,8 +13,10 @@
 // event; `none` = each call creates an event.
 // Batches: `splitPath` (e.g. `events`) or a root array give one event per
 // element, deduplicated by `idPath` relative to the element.
-// Test mode (`/api/hooks/<id>/test`): signature verified and sample stored,
-// no event pushed, hence no workflow started.
+// Test mode (`/api/hooks/<id>/test`, webhooks.test): same processing as the
+// live URL, but the events, their records and runs are flagged test
+// (workspace.purge_test removes them). Test dedupe keys live in their own
+// namespace: a test call never consumes the live dedupe id.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -22,7 +24,8 @@ import { requireScope } from "../api-keys";
 import { audit } from "../audit";
 import { db } from "../db/client";
 import { webhooks } from "../db/schema";
-import { eventsService } from "../events";
+import { eventsService, publishEvent } from "../events";
+import { hasFailedFanOut } from "../errors/record";
 import { decryptAll, decryptSecret, secretNameSchema } from "../secrets";
 import { withTenant, type TenantContext } from "../tenant";
 import { appError, notFound } from "../errors/app-error";
@@ -69,6 +72,8 @@ const optionsSchema = z.object({
   splitPath: z.string().min(1).optional(),
   storeSample: z.boolean().optional(),
   dedupe: z.enum(["id", "id+hash", "none"]).optional(),
+  // Reception refused (422) when a trigger's match field does not resolve.
+  rejectUnmapped: z.boolean().optional(),
 });
 type WebhookOptions = z.infer<typeof optionsSchema>;
 
@@ -261,9 +266,13 @@ export type WebhookResponse = { status: number; body: unknown };
 export function splitPayload(payload: unknown, splitPath?: string) {
   const list = splitPath ? pick(payload, splitPath) : payload;
   if (splitPath && !Array.isArray(list))
-    throw appError("webhooks.splitPathNotArray", "splitPath {path}: not an array", {
-      path: splitPath,
-    });
+    throw appError(
+      "webhooks.splitPathNotArray",
+      "splitPath {path}: not an array",
+      {
+        path: splitPath,
+      },
+    );
   return Array.isArray(list) ? list : [payload];
 }
 
@@ -273,12 +282,45 @@ const asObject = (v: unknown) =>
     : { value: v }) as Record<string, unknown>;
 
 // Public reception. The webhook is read without tenant (unguessable id), everything
-// else goes through its creator's context. `test`: nothing is pushed.
+// else goes through its creator's context. `test`: events pushed as test.
+// Synchronous mapping check injected by the HTTP route (triggers).
+export type MappingCheck = (
+  ctx: TenantContext,
+  hookName: string,
+  items: unknown[],
+) => Promise<{
+  missing: { field: string; path: string | null }[];
+  // Mapped values the record write would refuse (field, value, problem).
+  invalid?: { field: string; value: unknown; problem: string; item: number }[];
+  warnings: string[];
+}>;
+
+// Body -> payload: JSON, or a form post (application/x-www-form-urlencoded,
+// repeated keys become arrays). undefined when the body cannot be parsed.
+export function parseBody(body: string, contentType?: string | null) {
+  if (
+    contentType?.toLowerCase().includes("application/x-www-form-urlencoded")
+  ) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of new URLSearchParams(body)) {
+      const prev = out[k];
+      out[k] =
+        prev === undefined ? v : Array.isArray(prev) ? [...prev, v] : [prev, v];
+    }
+    return out;
+  }
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function receiveWebhook(
   id: string,
   body: string,
   headers: Headers,
-  opts: { test?: boolean } = {},
+  opts: { test?: boolean; check?: MappingCheck } = {},
 ): Promise<WebhookResponse> {
   if (!z.uuid().safeParse(id).success)
     return { status: 404, body: { error: "Webhook not found" } };
@@ -300,22 +342,15 @@ export async function receiveWebhook(
   if (!signatureMatches(config, secret, body, signed))
     return { status: 401, body: { error: "Invalid signature" } };
   const headerId = signed.id;
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body);
-  } catch {
+  const payload = parseBody(body, headers["content-type"]);
+  if (payload === undefined)
     return { status: 422, body: { error: "Invalid JSON" } };
-  }
   const o = hook.config as WebhookOptions;
   const saveSample = () =>
     db
       .update(webhooks)
       .set({ sample: payload, sampleAt: new Date() })
       .where(eq(webhooks.id, hook.id));
-  if (opts.test) {
-    await saveSample();
-    return { status: 200, body: { test: true, events: [] } };
-  }
   let items: unknown[];
   try {
     items = splitPayload(payload, o.splitPath);
@@ -323,6 +358,39 @@ export async function receiveWebhook(
     return { status: 422, body: { error: (e as Error).message } };
   }
   const batch = items.length > 1 || !!o.splitPath || Array.isArray(payload);
+  const warnings: string[] = [];
+  if (opts.check) {
+    const c = await opts.check(ctx, hook.name, items);
+    if (c.missing.length && o.rejectUnmapped)
+      return {
+        status: 422,
+        body: {
+          error: "Match field not found in the payload",
+          missing: c.missing,
+        },
+      };
+    const invalid = c.invalid ?? [];
+    // Same contract as a missing match field: refused before acknowledging,
+    // the sender sees which field and value are wrong.
+    if (invalid.length && o.rejectUnmapped)
+      return {
+        status: 422,
+        body: { error: "Mapped value rejected by the object", invalid },
+      };
+    warnings.push(
+      ...invalid.map(
+        (m) =>
+          `field ${m.field}: value ${JSON.stringify(m.value)} rejected (${m.problem})${c.invalid!.length > 1 || items.length > 1 ? ` (item ${m.item})` : ""}`,
+      ),
+      ...c.missing.map(
+        (m) =>
+          `match field ${m.field}: path ${m.path ?? "(unmapped)"} resolved to nothing`,
+      ),
+      ...c.warnings,
+    );
+  }
+  // Test URL or `x-runbase-test: 1`: test event, its record and runs are test too.
+  const test = !!opts.test || headers["x-runbase-test"] === "1";
   const out = [];
   for (const [i, item] of items.entries()) {
     // Header id (standard) takes precedence outside batches; in a batch, the
@@ -333,11 +401,13 @@ export async function receiveWebhook(
       : own != null && own !== ""
         ? own
         : headerId && `${headerId}:${i}`;
-    // `id+hash`: key = id + fingerprint of the element content.
+    // `id+hash`: key = id + fingerprint of the element content. Test URL
+    // keys have their own namespace (the live `x-runbase-test` header keeps
+    // `webhook:`), so a test call never consumes the live dedupe id.
     const key =
       o.dedupe === "none" || ext == null || ext === ""
         ? null
-        : `webhook:${hook.id}:${String(ext)}` +
+        : `${opts.test ? "webhook-test" : "webhook"}:${hook.id}:${String(ext)}` +
           (o.dedupe === "id+hash"
             ? `:${createHash("sha256").update(JSON.stringify(item)).digest("hex").slice(0, 32)}`
             : "");
@@ -346,17 +416,28 @@ export async function receiveWebhook(
       payload: asObject(item),
       source: `webhook:${hook.name}`,
       idempotencyKey: key,
+      ...(test && { test: true }),
     });
-    out.push({ event_id: event.id, duplicate: event.duplicate });
+    // Resend of an event whose fan-out failed: replayed, not deduplicated.
+    let duplicate = event.duplicate;
+    if (duplicate && (await hasFailedFanOut(ctx, event.id))) {
+      duplicate = false;
+      await publishEvent(ctx, {}, { id: event.id });
+    }
+    out.push({ event_id: event.id, duplicate });
   }
   const duplicate = out.every((e) => e.duplicate);
   // Sample for the mapping: last new one received (a replay does not overwrite it).
   if (!duplicate && o.storeSample !== false) await saveSample();
+  const extra = {
+    ...(test && { test: true }),
+    ...(warnings.length && { warnings }),
+  };
   return {
     status: 200,
     body: batch
-      ? { events: out, duplicate }
-      : { event_id: out[0]?.event_id, duplicate },
+      ? { events: out, duplicate, ...extra }
+      : { event_id: out[0]?.event_id, duplicate, ...extra },
   };
 }
 
@@ -376,6 +457,7 @@ const parseConfig = (config: WebhookInput["config"]) => ({
     splitPath: config.splitPath,
     storeSample: config.storeSample,
     dedupe: config.dedupe,
+    rejectUnmapped: config.rejectUnmapped,
   }),
 });
 
@@ -395,7 +477,7 @@ const uniqueName = (e: unknown) => {
 const inWs = (ctx: TenantContext, id: string) =>
   and(eq(webhooks.id, id), eq(webhooks.workspaceId, ctx.workspaceId));
 
-// URLs: production (starts workflows) and test (stores the sample only).
+// URLs: production (live runs) and test (test runs, removed by purge_test).
 const withPaths = <T extends { id: string }>(row: T) => ({
   ...row,
   path: `/api/hooks/${row.id}`,
@@ -418,7 +500,11 @@ export const webhooksService = {
   // revoking the key or removing the member cuts the webhook.
   create: async (ctx: TenantContext, input: WebhookInput) => {
     await requireScope(ctx, "admin");
-    const config = parseConfig(input.config);
+    // New hooks refuse unresolved match fields unless told otherwise.
+    const config = {
+      ...parseConfig(input.config),
+      rejectUnmapped: input.config.rejectUnmapped ?? true,
+    };
     const secretName = secretNameSchema.parse(input.secretName);
     const a = ctx.actor;
     return withTenant(ctx, async (tx) => {
@@ -486,7 +572,7 @@ export const webhooksService = {
       return !!row;
     });
   },
-  // Signed test send in test mode: stores the sample, starts nothing.
+  // Signed test send in test mode: test event, record and run (purge_test).
   sendTest: async (ctx: TenantContext, id: string, payload: unknown) => {
     await requireScope(ctx, "admin");
     const [hook] = await withTenant(ctx, (tx) =>

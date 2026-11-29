@@ -7,7 +7,7 @@ description: "The page.* tools of the Runbase MCP server, generated from their d
 
 ## page.create
 
-Creates a page from a TSX package (draft; `publish: true` publishes right away). Shared components are files of the package (e.g. components/card.tsx).
+Creates a page from a TSX package (draft). Shared components are files of the package (e.g. components/card.tsx). Returns the page, `errors` (server-side compile errors, file:line:col) and `warnings` (static checks, file:line [rule]: arbitrary Tailwind values, palette classes, hard-coded select options, client-side grouping, `any` around SDK results, missing loading/empty/error states): fix them with page.update. `publish: true` publishes only when the package compiles; prefer page.screenshot \{draft: true\} then page.publish.
 
 | Name          | Type    | Required | Description                                                                                                                                                                                                                         |
 | ------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -26,7 +26,7 @@ Deletes a page and its versions.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Page id                                          |
+| `id`        | string | yes      | Page id or name (see page.list)                  |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
 
 ## page.discard
@@ -35,7 +35,7 @@ Discards a page's draft: it goes back to the published version.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Page id                                          |
+| `id`        | string | yes      | Page id or name (see page.list)                  |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
 
 ## page.errors
@@ -44,7 +44,7 @@ Recent browser runtime errors of a page (uncaught errors, unhandled rejections, 
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Page id                                          |
+| `id`        | string  | yes      | Page id or name (see page.list)                  |
 | `draft`     | boolean | no       |                                                  |
 | `workspace` | string  | no       | Workspace id or name (default: active workspace) |
 
@@ -61,11 +61,11 @@ Reference page packages built on @getrunbase/kit (crm, kanban, dashboard). Witho
 
 ## page.get
 
-Reads a page package (files, entry, deps, permissions): the published version seen by users (null if never published), or the draft with `draft: true` (hasDraft = draft waiting for page.publish).
+Reads a page package (files, entry, deps, permissions): the published version seen by users, or the draft with `draft: true` (hasDraft = draft waiting for page.publish). `bundle` = \{ok, errors\} is the server-side compile status of that package (errors as file:line:col). A page never published returns not_found without `draft`: read it with `draft: true`.
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Page id                                          |
+| `id`        | string  | yes      | Page id or name (see page.list)                  |
 | `draft`     | boolean | no       |                                                  |
 | `workspace` | string  | no       | Workspace id or name (default: active workspace) |
 
@@ -87,12 +87,13 @@ Lists the workspace pages.
 
 ## page.publish
 
-Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing.
+Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check).
 
-| Name        | Type   | Required | Description                                      |
-| ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Page id                                          |
-| `workspace` | string | no       | Workspace id or name (default: active workspace) |
+| Name        | Type    | Required | Description                                                                                                       |
+| ----------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `id`        | string  | yes      | Page id or name (see page.list)                                                                                   |
+| `force`     | boolean | no       | publish even when the draft was not rendered (renderer down) or renders with errors; compile errors always refuse |
+| `workspace` | string  | no       | Workspace id or name (default: active workspace)                                                                  |
 
 ## page.restore
 
@@ -100,17 +101,17 @@ Restores an old version: creates a new published version with its files (any dra
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Page id                                          |
+| `id`        | string  | yes      | Page id or name (see page.list)                  |
 | `version`   | integer | yes      |                                                  |
 | `workspace` | string  | no       | Workspace id or name (default: active workspace) |
 
 ## page.screenshot
 
-PNG screenshot of a saved page as a user sees it (real workspace data, code components included), read-only: actions and workflows are not run. `draft: true` captures the draft (after page.update, before page.publish). Waits until every code component has finished rendering and loaders (skeletons) are gone (max 8 s). User account (OAuth) or API key. Returns the image then \{errors, console\}; errors include code component errors (also recorded in errors.list, source component). Use after page.create/update to check the rendering (desktop and mobile).
+PNG screenshot of a saved page as a user sees it (real workspace data, code components included), read-only: actions and workflows are not run. `draft: true` captures the draft (after page.update, before page.publish). Waits until every code component has finished rendering and loaders (skeletons) are gone (max 8 s). User account (OAuth) or API key. Returns the image then \{errors, console\}; errors include code component errors (also recorded in errors.list, source component). Use after page.create/update to check the rendering (desktop and mobile). When the rendering service is down, returns no image but \{rendered: false, notice, compile: \{ok, errors\}\}: the package was compiled, the render was not checked.
 
 | Name             | Type    | Required | Description                                                                                                                                                                        |
 | ---------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`             | string  | yes      | Page id                                                                                                                                                                            |
+| `id`             | string  | yes      | Page id or name (see page.list)                                                                                                                                                    |
 | `draft`          | boolean | no       | capture the draft                                                                                                                                                                  |
 | `params`         | object  | no       | URL parameters, e.g. \{"id": "&lt;recordId&gt;"\}                                                                                                                                  |
 | `componentState` | object  | no       | useParam state of code blocks: \{&lt;blockId&gt;: \{&lt;key&gt;: value\}\} (same as URL parameters c.&lt;blockId&gt;.&lt;key&gt;=&lt;JSON&gt;), e.g. \{"app": \{"tab": "deals"\}\} |
@@ -124,23 +125,25 @@ PNG screenshot of a saved page as a user sees it (real workspace data, code comp
 Compiles and renders a component. Without `screenshot`: renderToString (sandbox without network or effects) with a mock SDK serving `data` = \{&lt;object id&gt;: rows[], records?: \{&lt;id&gt;: record\}, timeline?: \{&lt;recordId&gt;: events[]\}, objects?: \{&lt;id&gt;: \{name, fields\}\}, user?\} (filter, q, sort, pagination, groupBy/aggregate applied in memory; page.examples provides full `data`); returns \{errors, html, sdkCalls\}, each SDK call outside permissions marked `denied`.
 With `screenshot`: real rendering in headless Chromium (iframe runtime, compiled CSS, effects run, no network) and returns one PNG image per viewport × theme, then \{errors, console, sdkCalls\}. `screenshot.data`: "mock" (default, serves `data`) or "live" (real workspace reads with the permissions; actions, workflows and writes simulated). Always look at the desktop AND mobile screenshots.
 
-| Name          | Type   | Required | Description                                      |
-| ------------- | ------ | -------- | ------------------------------------------------ |
-| `source`      | string | yes      | TSX to test                                      |
-| `edits`       | array  | no       | \{old, new\} replacements applied to `source`    |
-| `props`       | object | no       |                                                  |
-| `data`        | object | no       |                                                  |
-| `permissions` | object | no       |                                                  |
-| `screenshot`  | object | no       |                                                  |
-| `workspace`   | string | no       | Workspace id or name (default: active workspace) |
+| Name          | Type   | Required | Description                                                                                                                                         |
+| ------------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`      | string | no       | TSX to test (a single component); or pass `files`                                                                                                   |
+| `files`       | object | no       | TSX package to test, same shape as page.create: \{"index.tsx": "…", "components/card.tsx": "…"\}; built with the same browser config as page.create |
+| `entry`       | string | no       | entry file of `files` (default index.tsx)                                                                                                           |
+| `edits`       | array  | no       | \{old, new\} replacements applied to `source`                                                                                                       |
+| `props`       | object | no       |                                                                                                                                                     |
+| `data`        | object | no       |                                                                                                                                                     |
+| `permissions` | object | no       |                                                                                                                                                     |
+| `screenshot`  | object | no       |                                                                                                                                                     |
+| `workspace`   | string | no       | Workspace id or name (default: active workspace)                                                                                                    |
 
 ## page.update
 
-Updates a page. Name and icon apply immediately. `changes` is a file patch applied in order to the draft, all or nothing: \{op: write, path, source\} creates or replaces a file, \{op: edit, path, old, new\} replaces text matching once, \{op: rename, from, to\} (the entry follows), \{op: delete, path\} (not the entry). `files` replaces the whole package. Draft changes are invisible to users until page.publish (`publish: true` publishes right away). The package is recompiled: returns \{page, errors\} (compile errors, file:line), then, unless `review: false` or compile errors, `review` = \{a11y (axe violations), pageErrors (runtime errors), renderErrors, warnings\} followed by desktop and mobile screenshots of the draft.
+Updates a page. Name and icon apply immediately. `changes` is a file patch applied in order to the draft, all or nothing: \{op: write, path, source\} creates or replaces a file, \{op: edit, path, old, new\} replaces text matching once, \{op: rename, from, to\} (the entry follows), \{op: delete, path\} (not the entry). `files` replaces the whole package. Draft changes are invisible to users until page.publish. The package is recompiled: returns \{page, errors, warnings\} (compile errors and static-check warnings, file:line), then, unless `review: false` or compile errors, `review` = \{a11y (axe violations), pageErrors (runtime errors), renderErrors, warnings\} followed by desktop and mobile screenshots of the draft. `publish: true` publishes after the same gate as page.publish: no compile error, and the draft rendered without errors (or `force: true`); otherwise `published: false` and `publishBlocked` says why.
 
 | Name          | Type    | Required | Description                                                                                                                                                                                                                         |
 | ------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | string  | yes      | Page id                                                                                                                                                                                                                             |
+| `id`          | string  | yes      | Page id or name (see page.list)                                                                                                                                                                                                     |
 | `name`        | string  | no       |                                                                                                                                                                                                                                     |
 | `icon`        | string  | no       | Lucide icon of the page in the navigation (kebab-case, e.g. users, shopping-cart, kanban, chart-line; see lucide.dev/icons). Pick the icon that best fits the page content. Default: layout-dashboard.                              |
 | `changes`     | array   | no       |                                                                                                                                                                                                                                     |
@@ -149,6 +152,7 @@ Updates a page. Name and icon apply immediately. `changes` is a file patch appli
 | `deps`        | object  | no       |                                                                                                                                                                                                                                     |
 | `permissions` | object  | no       | SDK permissions declared by the page: \{ objects, write, workflows, files, ai \}. `ai` = AI configs for useAI: \{ "default": \{ provider, model, secret \}, "&lt;name&gt;": \{...\} \} (no workspace default).                      |
 | `publish`     | boolean | no       |                                                                                                                                                                                                                                     |
+| `force`       | boolean | no       | publish even when the draft was not rendered (renderer down) or renders with errors; compile errors always refuse                                                                                                                   |
 | `review`      | boolean | no       | automatic review of the draft (default true, skipped on compile errors): desktop and mobile screenshots, axe-core violations and runtime errors                                                                                     |
 | `workspace`   | string  | no       | Workspace id or name (default: active workspace)                                                                                                                                                                                    |
 
@@ -158,5 +162,5 @@ Published versions of a page.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Page id                                          |
+| `id`        | string | yes      | Page id or name (see page.list)                  |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
