@@ -16,7 +16,7 @@ Entonnoir : nombre d'enregistrements distincts ayant reçu chaque type d'événe
 
 ## events.list
 
-Événements de l'espace de travail. Avec seulement `recordId` : chronologie de cet enregistrement (tableau). Sinon, filtres `type`, `recordId`, `from`/`to` (ISO, date de l'événement), du plus récent au plus ancien, paginés : renvoie \{ items, hasMore, nextCursor \} ; page suivante avec `cursor` = nextCursor.
+Événements de l'espace de travail, toujours \{ items, hasMore, nextCursor \}. Avec seulement `recordId` : chronologie de cet enregistrement (une seule page). Sinon filtres `type`, `recordId`, `from`/`to` (ISO, date de l'événement), du plus récent au plus ancien, paginés ; page suivante avec `cursor` = nextCursor.
 
 | Nom         | Type    | Requis | Description                                                                        |
 | ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |

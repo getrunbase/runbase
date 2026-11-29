@@ -47,20 +47,22 @@ Historique d'un enregistrement (du plus récent au plus ancien) : création, mis
 
 ## records.import_csv
 
-Importe un CSV (1re ligne = en-têtes, 10000 lignes maximum). mapping \{ colonne: clé de champ \} ; match = champ unique (par exemple email) pour mettre à jour l'enregistrement existant au lieu de créer un doublon. Listes : JSON ou valeurs séparées par « ; ». Chaque ligne est indépendante : renvoie \{ total, created, updated, unchanged, failed: [\{ line, error \}] \}. dryRun: true pour vérifier sans écrire.
+Importe un CSV (1re ligne = en-têtes, 10000 lignes max). mapping \{ colonne: clé de champ \} ; match = champ unique (par exemple email) pour mettre à jour l'enregistrement existant au lieu de créer un doublon. Listes : JSON ou valeurs séparées par ";". Chaque ligne est indépendante : renvoie \{ total, created, updated, unchanged, failed: [\{ line, field, value, message \}] (50 premières), failedCount, emptyMatchKey, skipped, warnings \}. onEmptyMatch (create | skip | fail, create par défaut) : que faire d'une ligne dont la colonne de match est vide. dryRun: true pour vérifier sans écrire. test: true marque les enregistrements créés comme données de test (workspace.purge_test) ; sans lui, un enregistrement de test correspondant est mis à jour comme réel et adopté (il n'est plus purgé). Passez test: true pour que les enregistrements de test restent purgeables.
 
-| Nom         | Type    | Requis | Description                                                                        |
-| ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |
-| `object`    | string  | oui    | Slug ou identifiant (uuid) de l'objet                                              |
-| `csv`       | string  | oui    |                                                                                    |
-| `mapping`   | object  | oui    |                                                                                    |
-| `match`     | string  | non    |                                                                                    |
-| `dryRun`    | boolean | non    |                                                                                    |
-| `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom            | Type    | Requis | Description                                                                        |
+| -------------- | ------- | ------ | ---------------------------------------------------------------------------------- |
+| `object`       | string  | oui    | Slug ou identifiant (uuid) de l'objet                                              |
+| `csv`          | string  | oui    |                                                                                    |
+| `mapping`      | object  | oui    |                                                                                    |
+| `match`        | string  | non    |                                                                                    |
+| `onEmptyMatch` | string  | non    | Valeurs possibles : `create`, `skip`, `fail`.                                      |
+| `dryRun`       | boolean | non    |                                                                                    |
+| `test`         | boolean | non    |                                                                                    |
+| `workspace`    | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## records.merge
 
-Fusionne des doublons dans `keep`, de façon atomique : ses valeurs priment, les champs vides sont complétés, les relations (ref/refs) et les événements des enregistrements fusionnés passent sur `keep`, puis ceux-ci sont supprimés.
+Fusionne des doublons dans `keep`, de façon atomique : ses valeurs l'emportent, les champs vides sont remplis, les relations (ref/refs) et les événements des enregistrements fusionnés passent sur `keep`, puis ceux-ci sont supprimés. Le résultat ne reste en données de test que si `keep` et tous les enregistrements fusionnés sont de test ; fusionner un enregistrement réel fait passer un `keep` de test en réel (promoted: true et un avertissement).
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
@@ -100,7 +102,7 @@ Restaure les valeurs d'avant une mise à jour : auditId = identifiant d'une entr
 
 ## records.search
 
-Recherche les enregistrements d'un objet (filtre DSL all/any de \{ field, op, value \} ; opérateurs : eq, neq, gt, gte, lt, lte, between, in, not_in, contains, starts_with, ends_with, regex (sensible à la casse), before, after, within, older_than, is, is_empty, is_not_empty). `q` : texte libre (index trigramme). Renvoie \{ records, hasMore, total, next \}. Pagination : `after` = `next` de la page précédente (keyset, fonctionne avec n'importe quel tri). `view` : nom d'une vue enregistrée (son filtre est ajouté, son tri s'applique en l'absence de `sort`).
+Recherche les enregistrements d'un objet (filtre DSL all/any de \{ field, op, value \} ; opérateurs : eq, neq, gt, gte, lt, lte, between, in, not_in, contains, starts_with, ends_with, regex (sensible à la casse), before, after, within, older_than, is, is_empty, is_not_empty ; older_than et within prennent un nombre de jours, par exemple `\{ field: 'updated_at', op: 'older_than', value: 30 \}`). `q` : texte libre (index trigramme). Renvoie \{ records, hasMore, total, next \}. Pagination : `after` = `next` de la page précédente (par curseur, fonctionne avec n'importe quel tri). `view` : nom d'une vue enregistrée (son filtre s'ajoute, son tri s'applique en l'absence de `sort`).
 
 | Nom         | Type        | Requis | Description                                                                        |
 | ----------- | ----------- | ------ | ---------------------------------------------------------------------------------- |
@@ -135,18 +137,19 @@ Corbeille d'un objet : enregistrements supprimés (du plus récent au plus ancie
 
 ## records.update
 
-Met à jour un enregistrement par identifiant (fusion par défaut, ou remplacement).
+Met à jour un enregistrement par son identifiant (fusion par défaut, ou remplacement). Mettre à jour un enregistrement de test sans `test: true` l'adopte comme donnée réelle (renvoie promoted: true et un avertissement) : workspace.purge_test ne le supprime plus. Passez `test: true` pour qu'il reste purgeable (cela marque aussi un enregistrement réel comme test).
 
-| Nom         | Type   | Requis | Description                                                                        |
-| ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    |                                                                                    |
-| `data`      | object | oui    |                                                                                    |
-| `mode`      | string | non    | Valeurs possibles : `merge`, `replace`.                                            |
-| `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom         | Type    | Requis | Description                                                                        |
+| ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |
+| `id`        | string  | oui    |                                                                                    |
+| `data`      | object  | oui    |                                                                                    |
+| `mode`      | string  | non    | Valeurs possibles : `merge`, `replace`.                                            |
+| `test`      | boolean | non    |                                                                                    |
+| `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## records.update_where
 
-Met à jour (fusion) tous les enregistrements d'un objet correspondant au filtre (10000 maximum). Aperçu obligatoire : appelez avec dryRun: true (renvoie \{ count \}), puis avec expected = ce nombre.
+Met à jour (fusion) tous les enregistrements d'un objet correspondant au filtre (10000 max). Aperçu obligatoire : appelez avec dryRun: true (renvoie \{ count \}), puis avec expected = ce nombre. Les enregistrements de test correspondants deviennent réels sauf avec `test: true` (le résultat signale alors promoted et un avertissement). Opérateurs de filtre par type : text/email/url/phone : eq, neq, contains, starts_with, ends_with, regex, in, not_in, is_empty, is_not_empty ; number/currency/percent/rating : eq, neq, gt, gte, lt, lte, between, in, not_in, is_empty, is_not_empty ; date/datetime : before, after, older_than, within, eq, gt, gte, lt, lte, between, is_empty, is_not_empty ; select : eq, neq, in, not_in, is_empty, is_not_empty ; multi_select : eq, neq, contains, in, not_in, is_empty, is_not_empty ; bool : is, eq, is_empty, is_not_empty ; ref : eq, neq, in, not_in, is_empty, is_not_empty ; refs : contains, in, not_in, is_empty, is_not_empty. between prend [low, high] (bornes incluses) : des nombres, ou des dates ISO pour les champs date. older_than/within prennent un nombre de jours. regex est une regex POSIX sensible à la casse (PostgreSQL ~), pas JavaScript.
 
 | Nom         | Type        | Requis | Description                                                                        |
 | ----------- | ----------- | ------ | ---------------------------------------------------------------------------------- |
@@ -155,11 +158,12 @@ Met à jour (fusion) tous les enregistrements d'un objet correspondant au filtre
 | `data`      | object      | oui    |                                                                                    |
 | `dryRun`    | boolean     | non    |                                                                                    |
 | `expected`  | integer     | non    |                                                                                    |
+| `test`      | boolean     | non    |                                                                                    |
 | `workspace` | string      | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## records.upsert
 
-Crée ou met à jour un enregistrement, validé selon le schéma de l'objet. Clé : `externalId`, ou `match` = clé d'un champ `unique: true` (email, domaine) ; sans clé, crée toujours. `test: true` : enregistrement de test (à la création), supprimé par workspace.purge_test.
+Crée ou met à jour un enregistrement, validé selon le schéma de l'objet. Clé : `externalId`, ou `match` = clé d'un champ `unique: true` (email, domain) ; sans clé, crée toujours. `test: true` : enregistrement de test (à la création), supprimé par workspace.purge_test. Mettre à jour un enregistrement de test existant sans `test: true` l'adopte comme réel (renvoie promoted: true et un avertissement) : workspace.purge_test ne le supprime plus. Passez `test: true` à chaque écriture pour qu'il reste purgeable ; `test: true` sur un enregistrement réel le marque de nouveau comme test.
 
 | Nom          | Type    | Requis | Description                                                                        |
 | ------------ | ------- | ------ | ---------------------------------------------------------------------------------- |
@@ -173,10 +177,13 @@ Crée ou met à jour un enregistrement, validé selon le schéma de l'objet. Cl�
 
 ## records.upsert_batch
 
-Crée ou met à jour plusieurs enregistrements d'un objet (1000 maximum), de façon atomique : un élément invalide annule tout le lot.
+Crée ou met à jour plusieurs enregistrements d'un objet (1000 max), de façon atomique : un élément invalide annule tout le lot. Forme d'un élément : \{ data: \{ fieldKey: value \}, match?, externalId?, test?, mode? \}. `test`, `match` et `mode` au niveau racine servent de valeurs par défaut pour chaque élément (la valeur de l'élément l'emporte). Exemple : `\{ object: 'contact', match: 'email', test: true, items: [\{ data: \{ email: 'a@x.io', name: 'Ada' \} \}] \}`. Les clés inconnues sont rejetées.
 
-| Nom         | Type   | Requis | Description                                                                        |
-| ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `object`    | string | oui    | Slug ou identifiant (uuid) de l'objet                                              |
-| `items`     | array  | oui    |                                                                                    |
-| `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom         | Type    | Requis | Description                                                                        |
+| ----------- | ------- | ------ | ---------------------------------------------------------------------------------- |
+| `object`    | string  | oui    | Slug ou identifiant (uuid) de l'objet                                              |
+| `test`      | boolean | non    | Données de test : supprimées par workspace.purge_test                              |
+| `match`     | string  | non    |                                                                                    |
+| `mode`      | string  | non    | Valeurs possibles : `merge`, `replace`.                                            |
+| `items`     | array   | oui    |                                                                                    |
+| `workspace` | string  | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |

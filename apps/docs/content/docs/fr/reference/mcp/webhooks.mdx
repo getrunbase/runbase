@@ -11,12 +11,12 @@ Efface le dernier contenu enregistré (exemple) d'un webhook entrant.
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    |                                                                                    |
+| `id`        | string | oui    | Identifiant ou nom du webhook                                                      |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## webhooks.create
 
-Crée un endpoint public POST /api/hooks/&lt;id&gt; (`path`) : signature vérifiée avec le secret `secretName` (secrets.set), puis événement `eventType` envoyé (déclencheur de workflow), dédupliqué par l'identifiant externe (`config.idPath`, `id` par défaut). `config.dedupe` : `id` (par défaut : un renvoi du même identifiant est ignoré, réponse duplicate: true, aucun workflow), `id+hash` (ignoré seulement si le contenu de l'élément est identique : un renvoi enrichi du même identifiant crée un nouvel événement et démarre le workflow), `none` (chaque appel crée un événement). Nom unique par espace de travail. Formats : `stripe`, `standard` (Standard Webhooks/Svix, id = en-tête webhook-id), `hmac` (header, algorithm sha256|sha1|sha512, encoding hex|base64, prefix par exemple `sha256=`, timestampHeader + gabarit `\{timestamp\}.\{body\}`, idHeader ; headerFormat `kv` lit une valeur d'en-tête `t=&lt;unix&gt;,v1=&lt;sig&gt;[,v1=…]` avec timestampKey (`t` par défaut) et signatureKey (`v1` par défaut, n'importe quelle signature listée convient), signedPayload `\{t\}.\{body\}` par défaut, toleranceSec 300 par défaut ; secretEncoding raw (par défaut) | base64 | whsec (`whsec_&lt;base64&gt;` décodé)). `stripe` = hmac kv sur `stripe-signature`. Façon Outreach : \{ format: 'hmac', header: 'X-Outreach-Signature', headerFormat: 'kv', signedPayload: '\{t\}.\{body\}' \}. Cal.com : hmac sur l'en-tête `x-cal-signature-256`. Lots : `config.splitPath` (par exemple `events`) ou un tableau racine donnent un événement par élément, `idPath` relatif à l'élément. `config.storeSample: false` : aucun exemple enregistré. URL de test `testPath` (/api/hooks/&lt;id&gt;/test) : signature vérifiée et exemple enregistré, aucun événement ni workflow démarré (pour écouter le prochain appel d'un fournisseur et écrire le mapping).
+Crée un point de terminaison public POST /api/hooks/&lt;id&gt; (`path`) : signature vérifiée avec le secret `secretName` (secrets.set), puis événement `eventType` envoyé (déclencheur de workflow), dédoublonné par l'identifiant externe (`config.idPath`, `id` par défaut). `config.dedupe` : `id` (par défaut : un renvoi du même id est ignoré, réponse duplicate: true, aucun workflow), `id+hash` (ignoré seulement si le contenu de l'élément est identique : un renvoi enrichi du même id crée un nouvel événement et lance le workflow), `none` (chaque appel crée un événement). Nom unique par espace de travail. Formats : `stripe`, `standard` (Standard Webhooks/Svix, id = en-tête webhook-id), `hmac` (header, algorithm sha256|sha1|sha512, encoding hex|base64, prefix par exemple `sha256=`, timestampHeader + modèle `\{timestamp\}.\{body\}`, idHeader ; headerFormat `kv` lit une valeur d'en-tête `t=&lt;unix&gt;,v1=&lt;sig&gt;[,v1=…]` avec timestampKey (`t` par défaut) et signatureKey (`v1` par défaut, n'importe quelle signature listée convient), signedPayload `\{t\}.\{body\}` par défaut, toleranceSec 300 par défaut ; secretEncoding raw (par défaut) | base64 | whsec (`whsec_&lt;base64&gt;` décodé)). `stripe` = hmac kv sur `stripe-signature`. Type Outreach : \{ format: 'hmac', header: 'X-Outreach-Signature', headerFormat: 'kv', signedPayload: '\{t\}.\{body\}' \}. Cal.com : hmac, en-tête `x-cal-signature-256`. Lots : `config.splitPath` (par exemple `events`) ou un tableau racine donnent un événement par élément, `idPath` relatif à l'élément. `config.storeSample: false` : aucun exemple stocké. URL de test `testPath` (/api/hooks/&lt;id&gt;/test) : même traitement que `path` (exemple enregistré, événement envoyé, workflow lancé), mais l'événement, son enregistrement et ses exécutions sont marqués test (workspace.purge_test les supprime) et les ids de dédoublonnage de test ne consomment jamais ceux de production. Corps : JSON ou application/x-www-form-urlencoded (champs de formulaire, clés répétées en tableaux). Chaque appel doit être signé en HMAC : un simple formulaire HTML ne peut pas signer, placez donc un proxy de signature (edge function, service de formulaires) devant. Les valeurs mappées sont validées à la réception (champ inconnu, e-mail invalide, option de select inconnue) : avec `config.rejectUnmapped`, l'appel reçoit une 422 avec `invalid` [\{field, value, problem\}] (ou `missing` pour un champ de match non résolu), sinon les problèmes sont listés dans les `warnings` de la réponse. Tant qu'une exécution est active sur l'enregistrement, les livraisons sont regroupées en une seule suite (les plus anciennes marquées superseded, avertissement dans errors.list) ; le déclencheur `queue: 'each'` exécute chaque livraison.
 
 | Nom          | Type   | Requis | Description                                                                        |
 | ------------ | ------ | ------ | ---------------------------------------------------------------------------------- |
@@ -32,7 +32,7 @@ Supprime un webhook entrant (l'URL cesse de répondre).
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    |                                                                                    |
+| `id`        | string | oui    | Identifiant ou nom du webhook                                                      |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
 ## webhooks.list
@@ -49,7 +49,7 @@ Envoie un contenu de test signé avec le secret du webhook, en mode test : véri
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`        | string | oui    |                                                                                    |
+| `id`        | string | oui    | Identifiant ou nom du webhook                                                      |
 | `payload`   | any    | oui    | JSON envoyé, par exemple \{ id: 'evt_1' \}                                         |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
 
@@ -59,7 +59,7 @@ Met à jour un webhook entrant (name, eventType, secretName, config complète) s
 
 | Nom          | Type   | Requis | Description                                                                        |
 | ------------ | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`         | string | oui    |                                                                                    |
+| `id`         | string | oui    | Identifiant ou nom du webhook                                                      |
 | `name`       | string | non    |                                                                                    |
 | `eventType`  | string | non    |                                                                                    |
 | `secretName` | string | non    |                                                                                    |

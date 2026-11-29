@@ -16,7 +16,7 @@ Lit une erreur : référence, message, contenu (payload), pile d'appels.
 
 ## errors.list
 
-Liste les erreurs de l'espace de travail (ingest, workflow, function = appel de fonction depuis une page, mcp = outil MCP en échec, component = composant de code en échec dans le navigateur d'un utilisateur ; payload \{page, block\}), de la plus récente à la plus ancienne. Filtres : source, statut, exécution, workflow, enregistrement, période (from/to ISO). Renvoie \{ items, hasMore, nextCursor \} : repassez nextCursor comme cursor pour obtenir la page suivante.
+Liste les erreurs de l'espace de travail (ingest, workflow, function = appel de fonction depuis une page, mcp = outil MCP en échec, component = composant de code en échec dans le navigateur d'un utilisateur ; payload \{page, block\}), de la plus récente à la plus ancienne. Sans `source`, les erreurs mcp (vos propres appels d'outils en échec) sont exclues. Pas de pile d'appels : lisez-la avec errors.get. Filtres : source, status, run, workflow, record, période (from/to ISO). Renvoie \{ items, hasMore, nextCursor \} : repassez nextCursor comme cursor pour la page suivante.
 
 | Nom          | Type    | Requis | Description                                                                              |
 | ------------ | ------- | ------ | ---------------------------------------------------------------------------------------- |

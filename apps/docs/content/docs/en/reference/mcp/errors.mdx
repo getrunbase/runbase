@@ -16,7 +16,7 @@ Reads an error: reference, message, payload, stack.
 
 ## errors.list
 
-Lists the workspace errors (ingest, workflow, function = function call from a page, mcp = failing MCP tool, component = code component failing in a user's browser; payload \{page, block\}), most recent first. Filters: source, status, run, workflow, record, period (from/to ISO). Returns \{ items, hasMore, nextCursor \}: pass nextCursor back as cursor for the next page.
+Lists the workspace errors (ingest, workflow, function = function call from a page, mcp = failing MCP tool, component = code component failing in a user's browser; payload \{page, block\}), most recent first. Without `source`, mcp errors (your own failed tool calls) are left out. No stack: read it with errors.get. Filters: source, status, run, workflow, record, period (from/to ISO). Returns \{ items, hasMore, nextCursor \}: pass nextCursor back as cursor for the next page.
 
 | Name         | Type    | Required | Description                                                                           |
 | ------------ | ------- | -------- | ------------------------------------------------------------------------------------- |

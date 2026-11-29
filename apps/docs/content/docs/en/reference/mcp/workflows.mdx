@@ -7,16 +7,16 @@ description: "The workflows.* tools of the Runbase MCP server, generated from th
 
 ## workflows.activate
 
-Activates a workflow (refused if its definition is invalid): its triggers fire.
+Activates a workflow: its triggers fire. Promotes a staged draft (see workflows.update). Refused if the definition is invalid or if the version to activate was never tested: first run workflows.dry_run \{ workflow: id \} with no failing path, or a test run runs.start \{ id, test: true \} that succeeds. Use these native test modes (\{\{run.test\}\} in a test run) rather than a home-made simulation flag read from a settings object.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Workflow id                                      |
+| `id`        | string | yes      | Workflow id or name                              |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.create
 
-Creates a workflow (draft status, version 1). Definition: trigger, steps, next, entry. next[step][branch] = a step id or an array of ids (steps started in parallel). entry = steps started by the trigger (absent: the first step). Event trigger: \{"type": "trigger.event", "event": "&lt;event type&gt;"\} (`eventType` accepted). Without a join, two paths that converge run the common step twice; step `join: true`: waits for all paths and runs only once. Step options (next to input): `timeout` ("30s", "5m"; default 5m, network calls included) and `retry` \{ attempts (1-10, default 3), backoff ("1s", doubled on each attempt), continueOnFail (after the last failure, follows the error branch if connected, otherwise the first) \}. `timeout` at definition level: global run deadline ("2h"). human.approve accepts input.timeout ("2d"): without a decision, expired branch if connected, otherwise failure. `concurrencyKey` at definition level: template rendered at run start (e.g. "\{\{record.company_id\}\}"): at most one active run per key value, later runs wait their turn (creation order), nothing is dropped. condition and switch read the record (object, recordId, condition / field) or, in value mode, any run value: condition \{ left: "\{\{steps.x.output.y\}\}", op, right \}, switch \{ value: "\{\{steps.x.output.y\}\}", cases: [\{ id, label, op, value \}] \} (filter operators: eq, neq, gt, in, contains, is_empty…). Input variables: \{\{record.…\}\}, \{\{event.…\}\} (\{\{event.recordId\}\} = record linked to the triggering event), \{\{steps.&lt;id&gt;.output.…\}\}, \{\{now\}\}, \{\{today\}\}, \{\{run.id\}\}, \{\{run.test\}\} (true in a test run), \{\{workflow.id\}\} (an unknown variable is reported by workflows.validate); in loop.do: \{\{item\}\}, \{\{index\}\} and all run variables (fn.\* and raw-input blocks allowed). Triggers: trigger.schedule \{ cron, object? (without object: a single run), filter?, timezone? (IANA) \}; trigger.run_failed \{ workflow? \}: error workflow started when a run fails (\{\{event.runId\}\}, \{\{event.workflowName\}\}, \{\{event.error\}\}). Sub-workflow: block workflow.run \{ workflow (id or name), recordId?, event?, wait (default true: waits, ok/error branches, output = last output) \}, max depth 5. `pins` \{ stepId: \{ output, branch? \} \}: pinned outputs replayed by dry_run and test_step.
+Creates a workflow (draft status, version 1). Definition: trigger, steps, next, entry. next[step][branch] = a step id or an array of ids (steps started in parallel). entry = steps started by the trigger (absent: the first step). Event trigger: \{"type": "trigger.event", "event": "&lt;event type&gt;"\} (`eventType` accepted). Without a join, two paths that converge run the common step twice; step `join: true`: waits for all paths and runs only once. Step options (next to input): `timeout` ("30s", "5m"; default 5m, network calls included) and `retry` \{ attempts (1-10, default 3), backoff ("1s", doubled on each attempt), continueOnFail (after the last failure the step outputs \{ error \} and the run continues: on the error branch if connected, otherwise on the first branch of the block, usually ok) \}. `timeout` at definition level: global run deadline ("2h"). human.approve accepts input.timeout ("2d"): without a decision, expired branch if connected, otherwise failure. `concurrencyKey` at definition level: template rendered at run start (e.g. "\{\{record.company_id\}\}"): at most one active run per key value, later runs wait their turn (creation order), nothing is dropped. condition and switch read the record (object, recordId, condition / field) or, in value mode, any run value: condition \{ left: "\{\{steps.x.output.y\}\}", op, right \}, switch \{ value: "\{\{steps.x.output.y\}\}", cases: [\{ id, label, op, value \}] \} (filter operators: eq, neq, gt, in, contains, is_empty…). Input variables: \{\{record.…\}\}, \{\{event.…\}\} (\{\{event.recordId\}\} = record linked to the triggering event), \{\{steps.&lt;id&gt;.output.…\}\}, \{\{now\}\}, \{\{today\}\}, \{\{run.id\}\}, \{\{run.test\}\} (true in a test run), \{\{workflow.id\}\} (an unknown variable is reported by workflows.validate); in loop.do: \{\{item\}\}, \{\{index\}\} and all run variables (fn.\* and raw-input blocks allowed). Triggers: trigger.schedule \{ cron, object? (without object: a single run), filter?, timezone? (IANA) \}; trigger.run_failed \{ workflow? \}: error workflow started when a run fails (\{\{event.runId\}\}, \{\{event.workflowName\}\}, \{\{event.error\}\}). Sub-workflow: block workflow.run \{ workflow (id or name), recordId?, event?, wait (default true: waits, ok/error branches, output = last output) \}, max depth 5. `pins` \{ stepId: \{ output, branch? \} \}: pinned outputs replayed by dry_run and test_step.
 
 | Name         | Type   | Required | Description                                      |
 | ------------ | ------ | -------- | ------------------------------------------------ |
@@ -26,11 +26,11 @@ Creates a workflow (draft status, version 1). Definition: trigger, steps, next, 
 
 ## workflows.deactivate
 
-Pauses a workflow: its triggers no longer fire and its running runs are cancelled at their next step.
+Pauses a workflow: its triggers no longer fire. Runs already in flight are not cancelled: they finish on the version they were pinned to (runs.cancel to stop one).
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Workflow id                                      |
+| `id`        | string | yes      | Workflow id or name                              |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.delete
@@ -39,21 +39,33 @@ Deletes a workflow, its versions and its whole run history. Irreversible: confir
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Workflow id                                      |
+| `id`        | string  | yes      | Workflow id or name                              |
 | `confirm`   | boolean | no       |                                                  |
 | `workspace` | string  | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.dry_run
 
-Runs a definition without ever writing anything: writes, sends, external calls, loops and functions with network or 'write' permissions are simulated (first branch, null output); reads are real. AI blocks (ai.\*) simulated by default, real and billed only with ai: true. One run per record in `records`; without records, a single run without a record (useful for a workflow triggered by an event or webhook); `event` = payload of the triggering event (\{\{event.…\}\}). Pinned outputs (`definition.pins[stepId] = \{ output, branch? \}`) replayed instead of running the step. A `join: true` step runs once, after the other paths. Returns per run the paths taken (`paths`, one per parallel execution branch; `path`: all steps flattened), with for each step input, output, branch and reason.
+Runs a definition (or, with `workflow`, a saved workflow: `version`, else its staged draft, else its live version; or `workflow` + `definition` to test a definition before saving it) without ever writing anything: writes, sends, external calls, loops and functions with network or 'write' permissions are simulated (first branch, null output); reads are real. AI blocks (ai._) simulated by default, real and billed only with ai: true. One run per record in `records`; a record given as \{ id, pins \} runs with its own pins merged over definition.pins (one call then covers every human.approve decision or switch branch). `events`: one run per payload. Without records: trigger.webhook uses the webhook's stored sample (or `event`, which must have the sample's shape), applies the mapping and runs on a synthetic record (\{\{record.id\}\} resolves, nothing is written); trigger.schedule on an object runs on up to 5 records matching its filter (none: tested false with `skipped`); otherwise a single run without a record. `event` = payload of the triggering event (\{\{event.…\}\}); trigger.event without `event`, `events` or `records` is refused (pass a payload). fn._ steps without network access run for real with record and event writes simulated (listed in the step `writes`, like functions.test \{ dryRun: true \}); functions with network access are simulated. A simulated event.emit returns \{ eventId: 'dry', id: 'dry', duplicate: false \}. A step needing a missing secret fails, or takes its error branch with retry.continueOnFail (as validate reports). stop._ steps (reached or pinned) end the path as an expected outcome. A condition branch declared empty (`false: []`) is a deliberate end: a warning, not a blocker. Simulated record.upsert / record.create return a synthetic record. A failure caused by a simulated null output carries a `hint` (pin it); `warnings` lists \{\{record._\}\} refs that render empty. Pinned outputs (`definition.pins[stepId] = \{ output, branch? \}`) replayed instead of running the step. A `join: true` step runs once, after the other paths. Returns per run the paths taken (`paths`, one per parallel execution branch; `path`: all steps flattened), with for each step input, output, branch and reason. Each run carries `coverage` \{ ran, total, unreached \} and `untested` when it stopped at its first condition with nothing after it. `pins[stepId] = \{ branch: 'approved' \}` drives a human.approve step (a path stopping there carries a `hint`); `pins[stepId] = \{ error: '...' \}` forces the step to fail (error branch). ai: true with a failing AI call follows retry.continueOnFail like a real run. `warnings` also lists empty \{\{event._\}\} / \{\{steps._\}\} refs, \{\{run.\*\}\} refs (null in a dry run) and, for trigger.event, an `event` whose shape differs from the latest received event (e.g. wrapped in \{ payload \}). Without `workflow`: an array of runs, each with `validationErrors` when the definition is invalid. With `workflow`: returns \{ version, liveVersion, tested, blocking?, coverage, unreachedWrites, next?, results \}; coverage and unreachedWrites add up across every clean dry run and succeeded test run of the same definition (pins and layout ignored, so a dry run with an inline definition plus pins counts for the saved version); tested = valid definition, no failing or skipped run, every side-effect step reached by some run, and not every run stopped at its first condition; otherwise `blocking` lists why (workflows.activate repeats it). tested unlocks workflows.activate for that version (activate promotes a tested draft).
 
-| Name         | Type    | Required | Description                                      |
-| ------------ | ------- | -------- | ------------------------------------------------ |
-| `definition` | object  | yes      |                                                  |
-| `records`    | array   | no       | Record ids (optional)                            |
-| `event`      | any     | no       | Payload of the triggering event                  |
-| `ai`         | boolean | no       | true: really runs the AI blocks (paid)           |
-| `workspace`  | string  | no       | Workspace id or name (default: active workspace) |
+| Name         | Type    | Required | Description                                                                                                                         |
+| ------------ | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `definition` | object  | no       | Definition to run; with `workflow`, tested for that workflow (a later workflows.update with the same definition goes live directly) |
+| `workflow`   | string  | no       | Saved workflow id or name: runs a version of it and records the test                                                                |
+| `version`    | integer | no       | With `workflow`: version to test (default: staged draft, else live)                                                                 |
+| `records`    | array   | no       | Record ids, or \{ id, pins \} to run that record with its own pins (e.g. \{ a: \{ branch: 'rejected' \} \})                         |
+| `event`      | any     | no       | Payload of the triggering event                                                                                                     |
+| `events`     | array   | no       | Several event payloads: one run per payload                                                                                         |
+| `ai`         | boolean | no       | true: really runs the AI blocks (paid)                                                                                              |
+| `workspace`  | string  | no       | Workspace id or name (default: active workspace)                                                                                    |
+
+## workflows.examples
+
+Reference workflows (inbound-lead, company-enrichment, weekly-digest). Without `name`: list \{name, description\}. With `name`: the full set (secrets, objects, webhooks, functions, workflow definition) to create in that order with secrets.set, objects.create, webhooks.create, functions.save and workflows.create. Adapt slugs, field keys and domains to the workspace.
+
+| Name        | Type   | Required | Description                                      |
+| ----------- | ------ | -------- | ------------------------------------------------ |
+| `name`      | string | no       |                                                  |
+| `workspace` | string | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.get
 
@@ -61,7 +73,15 @@ Reads a workflow and the definition of its current version.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Workflow id                                      |
+| `id`        | string | yes      | Workflow id or name                              |
+| `workspace` | string | no       | Workspace id or name (default: active workspace) |
+
+## workflows.guide
+
+Workflow and function guide, to read before building a workflow: native block versus function, one function = one job under 10 s, record or webhook triggers instead of polling crons, errors fail the run, declared input/output schemas, explicit domains, test runs instead of simulation flags, naming conventions.
+
+| Name        | Type   | Required | Description                                      |
+| ----------- | ------ | -------- | ------------------------------------------------ |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.list
@@ -78,42 +98,44 @@ Restores a previous version (creates a new version with its definition).
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Workflow id                                      |
+| `id`        | string  | yes      | Workflow id or name                              |
 | `version`   | integer | yes      |                                                  |
 | `workspace` | string  | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.run_manual
 
-trigger.manual: starts a workflow on a record or a selection of records (no record = one run without a record). Records that already have an active run are skipped.
+trigger.manual: starts a workflow on a record or a selection of records (no record = one run without a record). Records that already have an active run are skipped. test: true flags the runs as test (deleted by workspace.purge_test).
 
-| Name        | Type   | Required | Description                                      |
-| ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Workflow id                                      |
-| `recordIds` | array  | yes      |                                                  |
-| `workspace` | string | no       | Workspace id or name (default: active workspace) |
+| Name        | Type    | Required | Description                                      |
+| ----------- | ------- | -------- | ------------------------------------------------ |
+| `id`        | string  | yes      | Workflow id or name                              |
+| `recordIds` | array   | yes      |                                                  |
+| `test`      | boolean | no       |                                                  |
+| `workspace` | string  | no       | Workspace id or name (default: active workspace) |
 
 ## workflows.test_step
 
-Tests a single step of a definition: `input` provided (otherwise the definition's, templates rendered), context `recordId` and/or `event`, outputs of previous steps via `steps` \{ stepId: output \} (otherwise pinned outputs `definition.pins`). Side effects simulated unless `live: true` (real execution: writes, sends, paid AI). Returns rendered input, branch, output.
+Tests a single step of a `definition`, or of a saved `workflow` (id or name: its staged draft, else its live version): `input` provided (otherwise the definition's, templates rendered), context `recordId` and/or `event`, outputs of previous steps via `steps` \{ stepId: output \} (otherwise pinned outputs `definition.pins`). Side effects simulated unless `live: true` (real execution: writes, sends, paid AI, run as a test so records and events it creates are flagged isTest and removed by workspace.purge_test). Returns rendered input, branch, output, warnings.
 
-| Name         | Type    | Required | Description                                      |
-| ------------ | ------- | -------- | ------------------------------------------------ |
-| `definition` | object  | yes      |                                                  |
-| `stepId`     | string  | yes      |                                                  |
-| `input`      | object  | no       |                                                  |
-| `recordId`   | string  | no       |                                                  |
-| `event`      | any     | no       |                                                  |
-| `steps`      | object  | no       |                                                  |
-| `live`       | boolean | no       |                                                  |
-| `workspace`  | string  | no       | Workspace id or name (default: active workspace) |
+| Name         | Type    | Required | Description                                        |
+| ------------ | ------- | -------- | -------------------------------------------------- |
+| `definition` | object  | no       |                                                    |
+| `workflow`   | string  | no       | Saved workflow id or name, instead of `definition` |
+| `stepId`     | string  | yes      |                                                    |
+| `input`      | object  | no       |                                                    |
+| `recordId`   | string  | no       |                                                    |
+| `event`      | any     | no       |                                                    |
+| `steps`      | object  | no       |                                                    |
+| `live`       | boolean | no       |                                                    |
+| `workspace`  | string  | no       | Workspace id or name (default: active workspace)   |
 
 ## workflows.update
 
-Updates a workflow. A new definition creates a new version.
+Updates a workflow (id or name). A new definition creates a new version; the result carries `errors`, `warnings` (validation) and `lint`. On an active workflow, an untested definition is staged as a draft (`draftVersion`, `staged: true`) while the live version keeps running: run workflows.dry_run \{ workflow: id, version: draftVersion \} then workflows.activate promotes it. A definition already tested with workflows.dry_run \{ workflow, definition \} goes live directly.
 
 | Name         | Type   | Required | Description                                      |
 | ------------ | ------ | -------- | ------------------------------------------------ |
-| `id`         | string | yes      | Workflow id                                      |
+| `id`         | string | yes      | Workflow id or name                              |
 | `name`       | string | no       |                                                  |
 | `status`     | string | no       | One of: `draft`, `active`, `paused`.             |
 | `definition` | object | no       |                                                  |
@@ -121,12 +143,13 @@ Updates a workflow. A new definition creates a new version.
 
 ## workflows.validate
 
-Validates a definition: unconnected steps, branches, block inputs, conditions, fn.&lt;name&gt; inputs (required fields of the inputSchema, \{\{steps.x.output.y\}\} and \{\{record.y\}\} refs to declared fields). Returns \{ errors, warnings \}: errors empty = valid; warnings = non-blocking (refs that cannot be checked before the run, such as \{\{event.…\}\}).
+Validates a definition: unconnected steps, branches, block inputs, conditions, fn.&lt;name&gt; inputs (required fields of the inputSchema, \{\{steps.x.output.y\}\} and \{\{record.y\}\} refs to declared fields). Returns \{ errors, warnings \}: errors empty = valid; warnings = non-blocking (refs that cannot be checked before the run, such as \{\{event.…\}\}); lint = workspace standards (\{ code, path, message, hint \}), also returned by workflows.create/update.
 
-| Name         | Type   | Required | Description                                      |
-| ------------ | ------ | -------- | ------------------------------------------------ |
-| `definition` | object | yes      |                                                  |
-| `workspace`  | string | no       | Workspace id or name (default: active workspace) |
+| Name         | Type   | Required | Description                                                                            |
+| ------------ | ------ | -------- | -------------------------------------------------------------------------------------- |
+| `definition` | object | no       |                                                                                        |
+| `id`         | string | no       | Stored workflow (id or name) to validate: its staged draft, otherwise its live version |
+| `workspace`  | string | no       | Workspace id or name (default: active workspace)                                       |
 
 ## workflows.versions
 
@@ -134,5 +157,5 @@ Lists the (immutable) versions of a workflow.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
-| `id`        | string | yes      | Workflow id                                      |
+| `id`        | string | yes      | Workflow id or name                              |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |

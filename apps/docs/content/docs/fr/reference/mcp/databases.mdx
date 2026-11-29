@@ -7,11 +7,11 @@ description: "Les outils databases.* du serveur MCP de Runbase, générés à pa
 
 ## databases.create
 
-Crée une base de données. Placez-y des objets avec objects.create (champ database).
+Crée une base de données. Ajoutez-y des objets avec objects.create (champ database). slug est facultatif : dérivé du nom (snake_case) s'il est omis.
 
 | Nom           | Type   | Requis | Description                                                                        |
 | ------------- | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `slug`        | string | oui    |                                                                                    |
+| `slug`        | string | non    |                                                                                    |
 | `name`        | string | oui    |                                                                                    |
 | `icon`        | string | non    |                                                                                    |
 | `description` | string | non    |                                                                                    |
