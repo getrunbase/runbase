@@ -119,5 +119,10 @@ pnpm runbase node registry connectors         # updates connectors/registry.json
 pnpm runbase node publish connectors/acme     # tests, then publishes to npm
 ```
 
+Each node also needs a French label and description in
+`apps/docs/translations/fr/generated.json` (keys `node.node.<id>` and
+`node.node.<id>.label`). Run `pnpm gen:docs` afterwards and commit the
+result: the CI job `Docs` fails on a missing translation.
+
 Connectors are MIT-licensed. The `connectors/slack` package is a complete
 example.
