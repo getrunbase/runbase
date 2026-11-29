@@ -47,6 +47,8 @@ export async function init(name: string, base: string): Promise<string> {
   if (await exists(dir)) throw new Error(`${dir} already exists`);
   await mkdir(dir, { recursive: true });
   const id = name.replace(/-/g, "_");
+  // Inside the Runbase repo (pnpm workspace): same layout as connectors/slack.
+  const inRepo = await exists(join(resolve(base), "..", "pnpm-workspace.yaml"));
   const pkg = {
     name: `${SCOPE}${name}`,
     version: "0.1.0",
@@ -54,14 +56,49 @@ export async function init(name: string, base: string): Promise<string> {
     license: "MIT",
     type: "module",
     runbase: { entry: "index.ts", label: name },
-    dependencies: { "@getrunbase/node-sdk": "*", zod: "^4.6.7" },
+    scripts: {
+      test: 'node --import tsx --test "*.test.ts"',
+      typecheck: "tsc",
+    },
+    dependencies: {
+      "@getrunbase/node-sdk": inRepo ? "workspace:*" : "*",
+      zod: "^4.6.7",
+    },
+    devDependencies: { "@types/node": "^22.20.5", tsx: "^4.23.15" },
   };
+  const tsconfig = inRepo
+    ? { extends: "../../tsconfig.base.json", include: ["*.ts"] }
+    : {
+        compilerOptions: {
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          strict: true,
+          noEmit: true,
+          skipLibCheck: true,
+          allowImportingTsExtensions: true,
+        },
+        include: ["*.ts"],
+      };
+  const catalog = {
+    slug: name,
+    displayName: name,
+    icon: "plug",
+    description: `${name} connector for Runbase.`,
+    categories: ["other"],
+    docsUrl: "https://example.com/docs",
+    credentialType: "apiKey",
+  };
+  const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
   const files: Record<string, string> = {
-    "package.json": JSON.stringify(pkg, null, 2) + "\n",
-    "index.ts": `import { z } from "zod";
+    "package.json": json(pkg),
+    "tsconfig.json": json(tsconfig),
+    "catalog.json": json(catalog),
+    "index.ts": `// ${name} connector. Reference: connectors/slack in the Runbase repo.
+import { z } from "zod";
 import { defineNode } from "@getrunbase/node-sdk";
 
-export default defineNode({
+export const hello = defineNode({
   id: "${id}.hello",
   label: "Say hello",
   description: "Returns a greeting.",
@@ -69,11 +106,26 @@ export default defineNode({
   outputs: z.object({ message: z.string() }),
   // Secrets and network domains the node needs:
   // auth: { secrets: ["API_KEY"], domains: ["api.example.com"] },
+  // Examples run without network: keep them for nodes that make no request.
   examples: [{ input: { name: "Ada" }, output: { message: "Hello Ada" } }],
   run: async ({ name }) => ({ message: \`Hello \${name}\` }),
 });
+
+export default [hello];
 `,
-    "README.md": `# ${pkg.name}\n\nRun \`runbase node test\` to validate, \`runbase node publish\` to release.\n`,
+    [`${name}.test.ts`]: `// ${name} connector. Nodes that call an API: pass a mocked fetch,
+// \`execute(input, { fetch, secrets })\`, never a real network call.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { hello } from "./index";
+
+test("${id}.hello: greets", async () => {
+  const r = await hello.execute({ name: "Ada" });
+  assert.deepEqual(r, { branch: "ok", output: { message: "Hello Ada" } });
+});
+`,
+    "README.md": `# ${pkg.name}\n\nNodes, setup (where to create the key, which secret name) and use cases.\n\n\`pnpm test\` runs the unit tests, \`runbase node test\` validates the nodes and the bundle.\n`,
+    LICENSE: `MIT License\n\nCopyright (c) ${new Date().getFullYear()} Runbase contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n`,
   };
   for (const [f, content] of Object.entries(files))
     await writeFile(join(dir, f), content);
@@ -83,9 +135,7 @@ export default defineNode({
 async function connectorAt(path: string): Promise<ConnectorInfo> {
   const c = await readConnector(resolve(path));
   if (!c)
-    throw new Error(
-      `${resolve(path)}: no package.json with a "runbase" field`,
-    );
+    throw new Error(`${resolve(path)}: no package.json with a "runbase" field`);
   return c;
 }
 
