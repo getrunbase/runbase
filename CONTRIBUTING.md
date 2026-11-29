@@ -117,6 +117,23 @@ Review process:
 2. **Human review** by a maintainer: the template works on a fresh workspace, the description is accurate and useful, there is no secret, personal or customer data, and the setup steps are complete.
 3. **Publication**: on merge, the `Catalog publish` CI job sends a signed webhook that refreshes the catalog pages, including your creator page `/creators/<github-username>`.
 
+## Adding a connector
+
+A connector adds action nodes (send an email, create a deal, add a lead...) that any workflow can use. It is the easiest way to make a first contribution.
+
+1. **Pick an issue.** Open issues are listed under the [`area: connectors`](../../issues?q=is%3Aopen+label%3A%22area%3A+connectors%22) label; start with `good first issue`. Comment on the issue so a maintainer assigns it to you. For a service with no issue, open a [connector request](../../issues/new?template=connector_request.yml) first.
+2. **Copy the example.** `connectors/slack/` is the complete reference. Run `pnpm runbase node init <slug> --dir connectors`, then align the files with it:
+   - `index.ts`: the nodes, written with `defineNode` (ids `<slug>.<action>`, zod inputs and outputs, `auth.secrets` and `auth.domains`);
+   - `<slug>.test.ts`: tests against a mocked `fetch`, no network call;
+   - `README.md`: the nodes and the setup (where to create the key, which secret name);
+   - `catalog.json`, `package.json`, `tsconfig.json`, `LICENSE` (MIT).
+3. **Test.** `pnpm test` in the connector folder, then `pnpm runbase node test connectors/<slug>`.
+4. **Update the registry.** `pnpm runbase node registry connectors` regenerates `connectors/registry.json`. Commit it with the connector.
+5. **Try it for real.** Run a workflow step against a real account of the service and say so in the pull request.
+6. **Open the pull request** with `Closes #<issue>` and sign the CLA when the bot asks (see [Contributor License Agreement](#contributor-license-agreement)). Without it, the pull request cannot be merged.
+
+Rules: API keys only (no OAuth unless the issue says so), network limited to the domains declared in `auth.domains`, API errors surfaced with their status and body. The full API is in [Writing a connector](apps/docs/content/docs/en/guides/connectors.mdx).
+
 ## Reporting bugs and requesting features
 
 Use the [issue templates](../../issues/new/choose): bug report, feature request, or connector request.
