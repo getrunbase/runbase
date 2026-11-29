@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { unstable_rethrow } from "next/navigation";
 import { AppError } from "@getrunbase/core/app-error";
 import { pagesService } from "@getrunbase/core/pages";
@@ -21,11 +22,21 @@ export async function GET(
     parseInput(idSchema, slug);
     if (!isTag(tag)) return Response.json({}, { status: 404 });
     const draft = tag.startsWith("d-");
-    const { ctx, shot } = await getTenant({ shot: true });
+    const { ctx, shot, role } = await getTenant({ shot: true });
     assertShot(shot, slug);
+    // Same rule as page.tsx: draft code only for builders or a capture.
+    const builder = role === "owner" || role === "admin" || role === "member";
+    if (draft && !builder && !shot)
+      return Response.json(
+        {},
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
     const page = await pagesService.get(ctx, slug, { draft });
     if (!page)
-      return Response.json({}, { status: 404, headers: { "Cache-Control": "no-store" } });
+      return Response.json(
+        {},
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
     const current = fullTag(page);
     const headers = bundleCacheHeaders(current, current === tag);
     if (current === tag && req.headers.get("if-none-match") === headers.ETag)
@@ -33,10 +44,28 @@ export async function GET(
     const { bundle, sources, objects } = await pagesService.bundle(ctx, slug, {
       draft,
     });
-    return Response.json(
-      { bundle, objects, css: await componentCss(sources) },
-      { headers },
-    );
+    const body = JSON.stringify({
+      bundle,
+      objects,
+      css: await componentCss(sources),
+    });
+    // Route handlers are not compressed by Next: gzip here when accepted.
+    if (/\bgzip\b/.test(req.headers.get("accept-encoding") ?? ""))
+      return new Response(gzipSync(body), {
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+          "Content-Encoding": "gzip",
+          Vary: "Accept-Encoding",
+        },
+      });
+    return new Response(body, {
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+        Vary: "Accept-Encoding",
+      },
+    });
   } catch (e) {
     unstable_rethrow(e);
     if (!(e instanceof AppError)) throw e;

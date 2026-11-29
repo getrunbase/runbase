@@ -338,7 +338,10 @@ addEventListener("message", (e) => {
   if (e.source !== parent) return;
   const m = e.data as Msg | null;
   if (!m || typeof m !== "object") return;
-  if (m.type === "init" && !root) {
+  // Parent mounted after our first `ready`: answer again until init.
+  if (m.type === "hello") {
+    if (!root) post({ type: "ready" });
+  } else if (m.type === "init" && !root) {
     const style = document.createElement("style");
     style.textContent = String(m.css ?? "");
     document.head.append(style);

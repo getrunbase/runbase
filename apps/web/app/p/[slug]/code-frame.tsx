@@ -230,7 +230,11 @@ export function CodeFrame({
       },
       (e: Error) => fail(errorText(e, localeRef.current)),
     );
+    // Handshake: the runtime posts `ready` once at startup, which can land
+    // before this effect listens (warm cache). `hello` asks it to repeat.
+    const hello = () => send.current({ type: "hello" });
     const onLoad = () => {
+      if (loads === 0) hello();
       if (++loads > 1) {
         dead = true;
         fail(tRef.current("leftRuntime"));
@@ -345,6 +349,7 @@ export function CodeFrame({
     window.addEventListener("keydown", onKey);
     el.addEventListener("load", onLoad);
     window.addEventListener("message", onMessage);
+    hello();
     return () => {
       dead = true;
       window.removeEventListener("keydown", onKey);

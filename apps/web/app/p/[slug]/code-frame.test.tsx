@@ -101,3 +101,60 @@ test("CodeFrame: full page fills its padding-free host", async () => {
   assert.match(iframe.parentElement!.className, /flex-1/);
   await act(async () => root.unmount());
 });
+
+test("CodeFrame: sends hello on mount so a missed ready is repeated", async () => {
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const sent: Record<string, unknown>[] = [];
+  const cw = { postMessage: (m: Record<string, unknown>) => sent.push(m) };
+  // contentWindow present before the effect runs: the runtime already
+  // posted its one-shot `ready`, nobody listened.
+  const desc = Object.getOwnPropertyDescriptor(
+    win.HTMLIFrameElement.prototype,
+    "contentWindow",
+  );
+  Object.defineProperty(win.HTMLIFrameElement.prototype, "contentWindow", {
+    configurable: true,
+    get: () => cw,
+  });
+  const root = createRoot(el);
+  try {
+    await act(async () => {
+      root.render(
+        <NextIntlClientProvider locale="en" messages={{}} onError={() => {}}>
+          <CodeFrame
+            id="demo2"
+            props={{}}
+            host={{
+              bundle: async () => ({ bundle: "B2", css: "" }),
+              call: async () => null,
+            }}
+          />
+        </NextIntlClientProvider>,
+      );
+    });
+    assert.ok(
+      sent.some((m) => m.type === "hello"),
+      "hello sent on mount",
+    );
+    // Runtime answers hello with ready.
+    await act(async () => {
+      window.dispatchEvent(
+        new win.MessageEvent("message", {
+          data: { type: "ready" },
+          origin: "null",
+          source: cw as never,
+        }) as unknown as Event,
+      );
+    });
+    assert.equal(sent.find((m) => m.type === "init")?.bundle, "B2");
+  } finally {
+    if (desc)
+      Object.defineProperty(
+        win.HTMLIFrameElement.prototype,
+        "contentWindow",
+        desc,
+      );
+    await act(async () => root.unmount());
+  }
+});
