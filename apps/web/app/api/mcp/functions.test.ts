@@ -54,7 +54,11 @@ test("function written, tested then used in a workflow through MCP", async () =>
     ],
     next: { s: { hot: ["hot"], cold: ["cold"] } },
   };
-  const wf = await call("workflows.create", { name: "Score", definition });
+  const wf = await call("workflows.create", {
+    name: "Score",
+    description: "Splits leads by score.",
+    definition,
+  });
   const {
     results: [dry],
   } = await call("workflows.dry_run", {
@@ -69,6 +73,16 @@ test("function written, tested then used in a workflow through MCP", async () =>
     dry.path.map((p: { stepId: string }) => p.stepId),
     ["s", "hot"],
   );
+  // fn.score has no description and no note: activation refused.
+  await assert.rejects(
+    call("workflows.activate", { id: wf.id }),
+    /missing_handover.*function "score".*notes\.save/,
+  );
+  await call("notes.save", {
+    entity: { type: "function", ref: "score" },
+    title: "Threshold",
+    body: "50 agreed with sales.",
+  });
   await call("workflows.activate", { id: wf.id });
 
   // New version, then deletion.

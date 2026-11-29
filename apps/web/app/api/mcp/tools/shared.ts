@@ -4,7 +4,8 @@ import { type TenantContext } from "@getrunbase/core/tenant";
 import { objectsService } from "@getrunbase/core/objects";
 import { AppError, appError, notFound } from "@getrunbase/core/errors";
 import { type ShotReport } from "@getrunbase/core/render";
-import { enforceLint, type LintWarning } from "@getrunbase/core/lint";
+import { enforceLint, lintNote, type LintWarning } from "@getrunbase/core/lint";
+import { notesService } from "@getrunbase/core/notes";
 import { lintStrict } from "@getrunbase/core/workspaces";
 
 // Machine code of an error: stable, message prefix (`[not_found] …`).
@@ -242,4 +243,32 @@ export async function linted(
   return out && typeof out === "object" && !Array.isArray(out)
     ? { ...out, lint: warnings }
     : { result: out, lint: warnings };
+}
+
+// Handover lint (never blocking here; workflows.activate enforces it):
+// appends a warning to the saved result when the entity has neither a
+// description nor a note.
+export async function withHandover(
+  ctx: TenantContext,
+  kind: "workflow" | "function" | "object",
+  out: unknown,
+) {
+  if (!out || typeof out !== "object" || Array.isArray(out)) return out;
+  const row = out as {
+    id?: string;
+    name?: string;
+    slug?: string;
+    description?: string | null;
+    lint?: LintWarning[];
+  };
+  const ref =
+    kind === "workflow" ? row.id : kind === "object" ? row.slug : row.name;
+  if (!ref) return out;
+  const described = !!row.description?.trim();
+  const noted =
+    !described &&
+    (await notesService.list(ctx, { entity: { type: kind, ref } })).length > 0;
+  const warnings = lintNote(kind, row.name ?? ref, noted, described);
+  if (!warnings.length) return out;
+  return { ...row, lint: [...(row.lint ?? []), ...warnings] };
 }

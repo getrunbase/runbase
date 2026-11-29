@@ -37,7 +37,7 @@ Supprime un webhook entrant (l'URL cesse de répondre).
 
 ## webhooks.list
 
-Liste les webhooks entrants de l'espace de travail : `path` (production), `testPath` (test, ne démarre rien), dernier contenu reçu (`sample`, `sampleAt`).
+Liste les webhooks entrants de l'espace de travail : `path` (production), `testPath` (test : événements, enregistrements et exécutions de test, supprimés par workspace.purge_test), dernier contenu reçu (`sample`, `sampleAt`).
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ Liste les webhooks entrants de l'espace de travail : `path` (production), `testP
 
 ## webhooks.test
 
-Envoie un contenu de test signé avec le secret du webhook, en mode test : vérifie le secret et la configuration, enregistre le contenu comme exemple, n'envoie aucun événement et ne démarre aucun workflow.
+Envoie un contenu de test signé avec le secret du webhook, en mode test : vérifie le secret et la configuration, enregistre le contenu comme exemple, envoie un événement de test qui lance des exécutions de test et écrit des enregistrements de test (workspace.purge_test les supprime). Les ids de dédoublonnage de test ne bloquent jamais l'URL de production.
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |

@@ -13,7 +13,7 @@ import {
   templatesService,
 } from "@getrunbase/core/templates";
 import { assertSingularSlug, lintObject, toSnake } from "@getrunbase/core/lint";
-import { run, getObject, objectId, slug, linted } from "./shared";
+import { run, getObject, objectId, slug, linted, withHandover } from "./shared";
 
 export function defineSchemaTools(server: McpServer, ctx: TenantContext) {
   // Databases
@@ -122,6 +122,13 @@ export function defineSchemaTools(server: McpServer, ctx: TenantContext) {
         slug: z.string().min(1),
         name: z.string().min(1),
         icon: z.string().optional(),
+        description: z
+          .string()
+          .max(2000)
+          .nullish()
+          .describe(
+            "One-line handover summary: what one record is and who uses it.",
+          ),
         fields: z.array(fieldSchema),
         database: z
           .string()
@@ -135,8 +142,12 @@ export function defineSchemaTools(server: McpServer, ctx: TenantContext) {
         // No database given and none exists yet: the default one is created.
         const fresh =
           !input.database && !(await databasesService.list(ctx)).length;
-        const out = await linted(ctx, lintObject(input), () =>
-          objectsService.create(ctx, input),
+        const out = await withHandover(
+          ctx,
+          "object",
+          await linted(ctx, lintObject(input), () =>
+            objectsService.create(ctx, input),
+          ),
         );
         if (!fresh) return out;
         const notice = `No database given: created the default database "${DEFAULT_DATABASE.slug}". Pass \`database\` (see databases.create) to group objects.`;
@@ -149,12 +160,19 @@ export function defineSchemaTools(server: McpServer, ctx: TenantContext) {
     "objects.update_schema",
     {
       description:
-        "Replaces an object's schema (fields), and optionally its name or icon. Same types as objects.create; an added or changed formula is recomputed on existing records.",
+        "Replaces an object's schema (fields), and optionally its name, icon or description. Same types as objects.create; an added or changed formula is recomputed on existing records.",
       inputSchema: z.object({
         object: slug,
         fields: z.array(fieldSchema).optional(),
         name: z.string().min(1).optional(),
         icon: z.string().optional(),
+        description: z
+          .string()
+          .max(2000)
+          .nullish()
+          .describe(
+            "One-line handover summary: what one record is and who uses it.",
+          ),
       }),
     },
     ({ object, ...patch }) =>
@@ -166,8 +184,12 @@ export function defineSchemaTools(server: McpServer, ctx: TenantContext) {
           slug: current.slug,
           fields: patch.fields ?? (current.fields as never),
         };
-        return linted(ctx, lintObject(merged), () =>
-          objectsService.update(ctx, id, patch),
+        return withHandover(
+          ctx,
+          "object",
+          await linted(ctx, lintObject(merged), () =>
+            objectsService.update(ctx, id, patch),
+          ),
         );
       }),
   );

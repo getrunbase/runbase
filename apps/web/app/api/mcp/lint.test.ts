@@ -17,6 +17,7 @@ test("non-compliant definitions return lint warnings, strict mode blocks", async
   const obj = await call("objects.create", {
     slug: "prospect",
     name: "Prospects",
+    description: "Companies we are prospecting.",
     fields: [
       { key: "nom_societe", label: "Company", type: "text" },
       {
@@ -66,6 +67,7 @@ test("non-compliant definitions return lint warnings, strict mode blocks", async
 
   const fn = await call("functions.save", {
     name: "do-everything",
+    description: "Test function that does everything.",
     code: "export default async () => ({})",
     permissions: { domains: ["*"] },
   });
@@ -80,12 +82,17 @@ test("non-compliant definitions return lint warnings, strict mode blocks", async
   };
   const v = await call("workflows.validate", { definition });
   assert.deepEqual(codes(v.lint), ["workflow.singleFunction"]);
-  const wf = await call("workflows.create", { name: "All", definition });
+  const wf = await call("workflows.create", {
+    name: "All",
+    description: "Test workflow with a single function.",
+    definition,
+  });
   assert.deepEqual(codes(wf.lint), ["workflow.singleFunction"]);
 
   await workspacesService.setSettings(ctx, { lintStrict: true });
   const r = await raw(ctx)("functions.save", {
     name: "do-everything",
+    description: "Test function that does everything.",
     code: "export default async () => ({})",
     permissions: { domains: ["*"] },
   });

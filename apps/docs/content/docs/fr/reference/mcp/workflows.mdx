@@ -18,11 +18,12 @@ Active un workflow : ses déclencheurs se déclenchent. Promeut un brouillon en 
 
 Crée un workflow (statut brouillon, version 1). Définition : trigger, steps, next, entry. next[step][branch] = un id d'étape ou un tableau d'ids (étapes lancées en parallèle). entry = étapes lancées par le déclencheur (absent : la première étape). Déclencheur d'événement : \{"type": "trigger.event", "event": "&lt;event type&gt;"\} (`eventType` accepté). Sans jointure, deux chemins qui convergent exécutent deux fois l'étape commune ; étape `join: true` : attend tous les chemins et ne s'exécute qu'une fois. Options d'étape (à côté de input) : `timeout` ("30s", "5m" ; 5m par défaut, appels réseau inclus) et `retry` \{ attempts (1-10, 3 par défaut), backoff ("1s", doublé à chaque tentative), continueOnFail (après le dernier échec, l'étape renvoie \{ error \} et l'exécution continue : sur la branche error si elle est connectée, sinon sur la première branche du bloc, en général ok) \}. `timeout` au niveau de la définition : échéance globale de l'exécution ("2h"). human.approve accepte input.timeout ("2d") : sans décision, branche expired si elle est connectée, sinon échec. `concurrencyKey` au niveau de la définition : modèle rendu au démarrage de l'exécution (par exemple "\{\{record.company_id\}\}") : au plus une exécution active par valeur de clé, les suivantes attendent leur tour (ordre de création), rien n'est abandonné. condition et switch lisent l'enregistrement (object, recordId, condition / field) ou, en mode valeur, n'importe quelle valeur de l'exécution : condition \{ left: "\{\{steps.x.output.y\}\}", op, right \}, switch \{ value: "\{\{steps.x.output.y\}\}", cases: [\{ id, label, op, value \}] \} (opérateurs de filtre : eq, neq, gt, in, contains, is_empty…). Variables d'entrée : \{\{record.…\}\}, \{\{event.…\}\} (\{\{event.recordId\}\} = enregistrement lié à l'événement déclencheur), \{\{steps.&lt;id&gt;.output.…\}\}, \{\{now\}\}, \{\{today\}\}, \{\{run.id\}\}, \{\{run.test\}\} (true dans une exécution de test), \{\{workflow.id\}\} (une variable inconnue est signalée par workflows.validate) ; dans loop.do : \{\{item\}\}, \{\{index\}\} et toutes les variables de l'exécution (blocs fn.\* et à entrée brute autorisés). Déclencheurs : trigger.schedule \{ cron, object? (sans object : une seule exécution), filter?, timezone? (IANA) \} ; trigger.run_failed \{ workflow? \} : workflow d'erreur lancé quand une exécution échoue (\{\{event.runId\}\}, \{\{event.workflowName\}\}, \{\{event.error\}\}). Sous-workflow : bloc workflow.run \{ workflow (id ou nom), recordId?, event?, wait (true par défaut : attend, branches ok/error, sortie = dernière sortie) \}, profondeur max 5. `pins` \{ stepId: \{ output, branch? \} \} : sorties épinglées rejouées par dry_run et test_step.
 
-| Nom          | Type   | Requis | Description                                                                        |
-| ------------ | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `name`       | string | oui    |                                                                                    |
-| `definition` | object | oui    |                                                                                    |
-| `workspace`  | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom           | Type   | Requis | Description                                                                                                                                            |
+| ------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`        | string | oui    |                                                                                                                                                        |
+| `description` | union  | non    | Résumé de passation en une ligne : ce que fait le workflow et pour qui. Une description ou une note (notes.save) est requise avant workflows.activate. |
+| `definition`  | object | oui    |                                                                                                                                                        |
+| `workspace`   | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)                                                                     |
 
 ## workflows.deactivate
 
@@ -133,13 +134,14 @@ Teste une seule étape d'une `definition`, ou d'un `workflow` enregistré (id ou
 
 Met à jour un workflow (id ou nom). Une nouvelle définition crée une nouvelle version ; le résultat contient `errors`, `warnings` (validation) et `lint`. Sur un workflow actif, une définition non testée est mise en attente comme brouillon (`draftVersion`, `staged: true`) pendant que la version en production continue de tourner : lancez workflows.dry_run \{ workflow: id, version: draftVersion \} puis workflows.activate la promeut. Une définition déjà testée avec workflows.dry_run \{ workflow, definition \} passe directement en production.
 
-| Nom          | Type   | Requis | Description                                                                        |
-| ------------ | ------ | ------ | ---------------------------------------------------------------------------------- |
-| `id`         | string | oui    | Identifiant ou nom du workflow                                                     |
-| `name`       | string | non    |                                                                                    |
-| `status`     | string | non    | Valeurs possibles : `draft`, `active`, `paused`.                                   |
-| `definition` | object | non    |                                                                                    |
-| `workspace`  | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+| Nom           | Type   | Requis | Description                                                                                                                                            |
+| ------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`          | string | oui    | Identifiant ou nom du workflow                                                                                                                         |
+| `name`        | string | non    |                                                                                                                                                        |
+| `description` | union  | non    | Résumé de passation en une ligne : ce que fait le workflow et pour qui. Une description ou une note (notes.save) est requise avant workflows.activate. |
+| `status`      | string | non    | Valeurs possibles : `draft`, `active`, `paused`.                                                                                                       |
+| `definition`  | object | non    |                                                                                                                                                        |
+| `workspace`   | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)                                                                     |
 
 ## workflows.validate
 

@@ -10,7 +10,7 @@ import {
 } from "@getrunbase/core/workflows";
 import { appError, notFound, requireConfirm } from "@getrunbase/core/errors";
 import { lintWorkflow } from "@getrunbase/core/lint";
-import { run, must, wfId, linted } from "./shared";
+import { run, must, wfId, linted, withHandover } from "./shared";
 
 const missingDryRunTarget = () =>
   appError(
@@ -241,13 +241,24 @@ export function defineWorkflowTools(server: McpServer, ctx: TenantContext) {
         'Creates a workflow (draft status, version 1). Definition: trigger, steps, next, entry. next[step][branch] = a step id or an array of ids (steps started in parallel). entry = steps started by the trigger (absent: the first step). Event trigger: {"type": "trigger.event", "event": "<event type>"} (`eventType` accepted). Without a join, two paths that converge run the common step twice; step `join: true`: waits for all paths and runs only once. Step options (next to input): `timeout` ("30s", "5m"; default 5m, network calls included) and `retry` { attempts (1-10, default 3), backoff ("1s", doubled on each attempt), continueOnFail (after the last failure the step outputs { error } and the run continues: on the error branch if connected, otherwise on the first branch of the block, usually ok) }. `timeout` at definition level: global run deadline ("2h"). human.approve accepts input.timeout ("2d"): without a decision, expired branch if connected, otherwise failure. `concurrencyKey` at definition level: template rendered at run start (e.g. "{{record.company_id}}"): at most one active run per key value, later runs wait their turn (creation order), nothing is dropped. condition and switch read the record (object, recordId, condition / field) or, in value mode, any run value: condition { left: "{{steps.x.output.y}}", op, right }, switch { value: "{{steps.x.output.y}}", cases: [{ id, label, op, value }] } (filter operators: eq, neq, gt, in, contains, is_empty…). Input variables: {{record.…}}, {{event.…}} ({{event.recordId}} = record linked to the triggering event), {{steps.<id>.output.…}}, {{now}}, {{today}}, {{run.id}}, {{run.test}} (true in a test run), {{workflow.id}} (an unknown variable is reported by workflows.validate); in loop.do: {{item}}, {{index}} and all run variables (fn.* and raw-input blocks allowed). Triggers: trigger.schedule { cron, object? (without object: a single run), filter?, timezone? (IANA) }; trigger.run_failed { workflow? }: error workflow started when a run fails ({{event.runId}}, {{event.workflowName}}, {{event.error}}). Sub-workflow: block workflow.run { workflow (id or name), recordId?, event?, wait (default true: waits, ok/error branches, output = last output) }, max depth 5. `pins` { stepId: { output, branch? } }: pinned outputs replayed by dry_run and test_step.',
       inputSchema: z.object({
         name: z.string().min(1),
+        description: z
+          .string()
+          .max(2000)
+          .nullish()
+          .describe(
+            "One-line handover summary: what the workflow does and for whom. A description or a note (notes.save) is required before workflows.activate.",
+          ),
         definition: definitionSchema,
       }),
     },
     (input) =>
-      run(() =>
-        linted(ctx, lintWorkflow(input.definition), () =>
-          workflowsService.create(ctx, input),
+      run(async () =>
+        withHandover(
+          ctx,
+          "workflow",
+          await linted(ctx, lintWorkflow(input.definition), () =>
+            workflowsService.create(ctx, input),
+          ),
         ),
       ),
   );
@@ -259,23 +270,34 @@ export function defineWorkflowTools(server: McpServer, ctx: TenantContext) {
       inputSchema: z.object({
         id: wfId,
         name: z.string().min(1).optional(),
+        description: z
+          .string()
+          .max(2000)
+          .nullish()
+          .describe(
+            "One-line handover summary: what the workflow does and for whom. A description or a note (notes.save) is required before workflows.activate.",
+          ),
         status: z.enum(["draft", "active", "paused"]).optional(),
         definition: definitionSchema.optional(),
       }),
     },
     ({ id, ...patch }) =>
       run(async () =>
-        // Same test gate as workflows.activate (see updateTested).
-        linted(
+        withHandover(
           ctx,
-          patch.definition ? lintWorkflow(patch.definition) : [],
-          () =>
-            must(
-              workflowsService.updateTested(ctx, id, patch),
-              "Workflow",
-              id,
-              "See workflows.list.",
-            ),
+          "workflow",
+          // Same test gate as workflows.activate (see updateTested).
+          await linted(
+            ctx,
+            patch.definition ? lintWorkflow(patch.definition) : [],
+            () =>
+              must(
+                workflowsService.updateTested(ctx, id, patch),
+                "Workflow",
+                id,
+                "See workflows.list.",
+              ),
+          ),
         ),
       ),
   );
@@ -293,7 +315,7 @@ export function defineWorkflowTools(server: McpServer, ctx: TenantContext) {
     "workflows.activate",
     {
       description:
-        "Activates a workflow: its triggers fire. Promotes a staged draft (see workflows.update). Refused if the definition is invalid or if the version to activate was never tested: first run workflows.dry_run { workflow: id } with no failing path, or a test run runs.start { id, test: true } that succeeds. Use these native test modes ({{run.test}} in a test run) rather than a home-made simulation flag read from a settings object.",
+        "Activates a workflow: its triggers fire. Promotes a staged draft (see workflows.update). Refused if the definition is invalid or if the version to activate was never tested: first run workflows.dry_run { workflow: id } with no failing path, or a test run runs.start { id, test: true } that succeeds. Also refused (missing_handover) when the workflow or any fn.* function it calls has neither a description nor a note: set one with workflows.update { id, description } / functions.update { name, description, ... } or notes.save on the entity. Use these native test modes ({{run.test}} in a test run) rather than a home-made simulation flag read from a settings object.",
       inputSchema: z.object({ id: wfId }),
     },
     ({ id }) => run(() => workflowsService.activateTested(ctx, id)),

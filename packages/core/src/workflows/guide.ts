@@ -9,10 +9,10 @@ Goal: a workspace another person can read, debug and extend. The rules below are
 1. workspace.describe, then objects.get on every object you touch (field keys, select options, unique fields).
 2. Start from an example: workflows.examples (inbound-lead, company-enrichment, weekly-digest). Each one is a full set: objects, webhook, functions and workflow definition. Adapt slugs, field keys and domains to the workspace.
 3. blocks.list for the native blocks and their input schemas.
-4. functions.save, then functions.test { dryRun: true } on every function.
-5. workflows.create, workflows.validate (errors and warnings empty), workflows.dry_run, runs.start { test: true }, runs.get. Fix and repeat, then workflows.activate.
-6. workspace.purge_test to remove test data.
-7. notes.save on each workflow and function you built: the why (decisions, local conventions, known pitfalls), not the structure. The next agent reads it with notes.list.
+4. functions.save with a one-line description field, then functions.test { dryRun: true } on every function.
+5. workflows.create with a one-line description field, workflows.validate (errors and warnings empty), workflows.dry_run, runs.start { test: true }, runs.get. Fix and repeat.
+6. Handover (required): notes.save on each workflow and function you built: the why (decisions, local conventions, known pitfalls), not the structure. The next agent reads it with notes.list. workflows.activate refuses (missing_handover) a workflow, or any fn.* it calls, that has neither a description nor a note.
+7. workflows.activate, then workspace.purge_test to remove test data.
 
 ## Native block or function
 - Use a native block when one exists: record.search, record.upsert, record.update, condition, switch, list.*, data.transform, date, http.request, event.emit, ai.*, human.approve, wait, workflow.run, stop.error.
@@ -30,13 +30,13 @@ Goal: a workspace another person can read, debug and extend. The rules below are
 ## Triggers: react, do not poll
 - Work on a record when it changes: trigger.record_created, trigger.record_updated { fields: [...] } (list the fields, otherwise every change triggers).
 - External systems: webhooks.create + trigger.webhook (mapping + match on a unique field) instead of a cron that polls an API.
-- Test a webhook before mapping it: webhooks.test sends a signed sample payload (or have the sender call the test URL, testPath, which stores the sample without starting a run), then webhooks.list shows the sample to write mapping and match. Never guess payload paths.
+- Test a webhook before mapping it: webhooks.test sends a signed sample payload (or have the sender call the test URL, testPath, which stores the sample and runs the workflow as a test run, removed by workspace.purge_test), then webhooks.list shows the sample to write mapping and match. Never guess payload paths.
 - Never chain staggered crons that read a status set by another cron ("every 5 min, pick rows where status = to_enrich"). Use record or event triggers, or event.emit to hand off to the next workflow.
 - trigger.schedule is for time-based jobs only: digests, reports, reminders, cleanups. Set timezone.
 - Several runs on the same record or account: set concurrencyKey ("{{record.id}}").
 
 ## Errors fail the run
-- A function signals failure with \`return { ok: false, error: "message" }\` or by throwing. The step is retried (retry { attempts, backoff }), then the run fails and the error appears in errors.list.
+- A function signals failure by throwing (\`throw new Error("message")\`), never by returning \`{ ok: false }\`. The step is retried (retry { attempts, backoff }), then the run fails and the error appears in errors.list.
 - Never write an error message into a record field (notes, status text, last_error) and return success. Never swallow an exception with an empty catch.
 - Expected business outcomes are branches, not errors: declare \`branch\` with an enum in the outputSchema (for example ["found", "not_found"]) and connect each branch in \`next\`.
 - Use stop.error in the workflow to fail a run on purpose with a clear message.

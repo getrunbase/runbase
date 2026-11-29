@@ -13,8 +13,10 @@
 // event; `none` = each call creates an event.
 // Batches: `splitPath` (e.g. `events`) or a root array give one event per
 // element, deduplicated by `idPath` relative to the element.
-// Test mode (`/api/hooks/<id>/test`): signature verified and sample stored,
-// no event pushed, hence no workflow started.
+// Test mode (`/api/hooks/<id>/test`, webhooks.test): same processing as the
+// live URL, but the events, their records and runs are flagged test
+// (workspace.purge_test removes them). Test dedupe keys live in their own
+// namespace: a test call never consumes the live dedupe id.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -280,7 +282,7 @@ const asObject = (v: unknown) =>
     : { value: v }) as Record<string, unknown>;
 
 // Public reception. The webhook is read without tenant (unguessable id), everything
-// else goes through its creator's context. `test`: nothing is pushed.
+// else goes through its creator's context. `test`: events pushed as test.
 // Synchronous mapping check injected by the HTTP route (triggers).
 export type MappingCheck = (
   ctx: TenantContext,
@@ -349,10 +351,6 @@ export async function receiveWebhook(
       .update(webhooks)
       .set({ sample: payload, sampleAt: new Date() })
       .where(eq(webhooks.id, hook.id));
-  if (opts.test) {
-    await saveSample();
-    return { status: 200, body: { test: true, events: [] } };
-  }
   let items: unknown[];
   try {
     items = splitPayload(payload, o.splitPath);
@@ -391,8 +389,8 @@ export async function receiveWebhook(
       ...c.warnings,
     );
   }
-  // `x-runbase-test: 1`: test event, its record and runs are test too.
-  const test = headers["x-runbase-test"] === "1";
+  // Test URL or `x-runbase-test: 1`: test event, its record and runs are test too.
+  const test = !!opts.test || headers["x-runbase-test"] === "1";
   const out = [];
   for (const [i, item] of items.entries()) {
     // Header id (standard) takes precedence outside batches; in a batch, the
@@ -403,11 +401,13 @@ export async function receiveWebhook(
       : own != null && own !== ""
         ? own
         : headerId && `${headerId}:${i}`;
-    // `id+hash`: key = id + fingerprint of the element content.
+    // `id+hash`: key = id + fingerprint of the element content. Test URL
+    // keys have their own namespace (the live `x-runbase-test` header keeps
+    // `webhook:`), so a test call never consumes the live dedupe id.
     const key =
       o.dedupe === "none" || ext == null || ext === ""
         ? null
-        : `webhook:${hook.id}:${String(ext)}` +
+        : `${opts.test ? "webhook-test" : "webhook"}:${hook.id}:${String(ext)}` +
           (o.dedupe === "id+hash"
             ? `:${createHash("sha256").update(JSON.stringify(item)).digest("hex").slice(0, 32)}`
             : "");
@@ -477,7 +477,7 @@ const uniqueName = (e: unknown) => {
 const inWs = (ctx: TenantContext, id: string) =>
   and(eq(webhooks.id, id), eq(webhooks.workspaceId, ctx.workspaceId));
 
-// URLs: production (starts workflows) and test (stores the sample only).
+// URLs: production (live runs) and test (test runs, removed by purge_test).
 const withPaths = <T extends { id: string }>(row: T) => ({
   ...row,
   path: `/api/hooks/${row.id}`,
@@ -572,7 +572,7 @@ export const webhooksService = {
       return !!row;
     });
   },
-  // Signed test send in test mode: stores the sample, starts nothing.
+  // Signed test send in test mode: test event, record and run (purge_test).
   sendTest: async (ctx: TenantContext, id: string, payload: unknown) => {
     await requireScope(ctx, "admin");
     const [hook] = await withTenant(ctx, (tx) =>

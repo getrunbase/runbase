@@ -335,6 +335,9 @@ const ERROR_WRITE = [
   /records\.(update|upsert)\s*\([^;]*String\(\s*(e|err|error)\s*\)/s,
 ];
 
+// `{ ok: false` returned as a soft error.
+const SOFT_ERROR = /\{[^{}]*\bok\s*:\s*false\b/;
+
 // Boolean outputs that are really outcomes (should be branches).
 const BOOL_OUTCOME = /^(found|ok|success|succeeded|exists|is_[a-z0-9_]+)$/;
 
@@ -397,7 +400,16 @@ export function lintFunction(input: {
         "function.errorInRecord",
         "code",
         "Function writes an error into a record field instead of failing.",
-        'Do not catch the error into a field: return { ok: false, error: "message" } or throw, so the step fails, retries and shows in errors.list.',
+        'Do not catch the error into a field: throw new Error("message"), so the step fails, retries and shows in errors.list.',
+      ),
+    );
+  if (SOFT_ERROR.test(code))
+    out.push(
+      w(
+        "function.softError",
+        "code",
+        "Function returns { ok: false } instead of failing.",
+        'Throw instead: throw new Error("message"). The step then fails with that message, retries and shows in errors.list.',
       ),
     );
   // Skipping an external side effect (Slack post, email) in a test run is
@@ -424,22 +436,29 @@ const CTX_TEST = [
   /\bif\s*\(\s*!?\s*test\b|\btest\s*\?[^.?]|\btest\s*(&&|\|\|)/,
 ];
 
-// Missing note: the next agent has no record of the decisions.
+// No handover: neither a description nor a note, so the next agent has no
+// record of what the entity does or why. workflows.activate refuses it.
 export function lintNote(
-  kind: "workflow" | "function",
+  kind: "workflow" | "function" | "object",
   name: string,
   hasNote: boolean,
+  hasDescription = false,
 ): LintWarning[] {
-  return hasNote
-    ? []
-    : [
-        w(
-          `${kind}.noNote`,
-          name,
-          `The ${kind} "${name}" has no note.`,
-          `Call notes.save on the ${kind} with the why (decisions, local conventions, known pitfalls), not the structure.`,
-        ),
-      ];
+  if (hasNote || hasDescription) return [];
+  const fix =
+    kind === "workflow"
+      ? `workflows.update { id, description }`
+      : kind === "function"
+        ? `functions.update { name, description, ...current code and config }`
+        : `objects.update_schema { object, description }`;
+  return [
+    w(
+      `${kind}.noNote`,
+      name,
+      `The ${kind} "${name}" has no description and no note.`,
+      `Set a one-line description (${fix}) or call notes.save on the ${kind} with the why (decisions, local conventions, known pitfalls), not the structure.`,
+    ),
+  ];
 }
 
 type StepLike = {

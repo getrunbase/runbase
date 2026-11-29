@@ -36,7 +36,7 @@ export type WorkflowExample = {
 
 const scoreLead = `export default async (input) => {
   const email = String(input.email ?? "").toLowerCase();
-  if (!email.includes("@")) return { ok: false, error: "Invalid email: " + email };
+  if (!email.includes("@")) throw new Error("Invalid email: " + email);
   const domain = email.split("@")[1];
   const free = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com"];
   const reasons = [];
@@ -51,7 +51,7 @@ const fetchCompanyProfile = `export default async (input, { secrets }) => {
   const url = "https://api.peopledatalabs.com/v5/company/enrich?website=" + encodeURIComponent(input.domain);
   const res = await fetch(url, { headers: { "X-Api-Key": secrets.PDL_API_KEY } });
   if (res.status === 404) return { branch: "not_found" };
-  if (!res.ok) return { ok: false, error: "Enrichment API returned " + res.status };
+  if (!res.ok) throw new Error("Enrichment API returned " + res.status);
   const body = await res.json();
   return {
     branch: "found",
@@ -70,7 +70,7 @@ const postDigest = `export default async (input, { secrets, test }) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
   });
-  if (!res.ok) return { ok: false, error: "Slack returned " + res.status };
+  if (!res.ok) throw new Error("Slack returned " + res.status);
   return { posted: true, lines: lines.length };
 };`;
 
