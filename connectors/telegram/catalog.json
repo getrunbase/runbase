@@ -1,0 +1,9 @@
+{
+  "slug": "telegram",
+  "displayName": "Telegram",
+  "icon": "send",
+  "description": "Send messages from a Telegram bot.",
+  "categories": ["communication", "chat"],
+  "docsUrl": "https://core.telegram.org/bots/api#sendmessage",
+  "credentialType": "apiKey"
+}

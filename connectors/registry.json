@@ -1247,6 +1247,81 @@
           }
         }
       ]
+    },
+    {
+      "name": "@getrunbase-connectors/telegram",
+      "version": "0.1.0",
+      "label": "Telegram",
+      "description": "Send messages from a Telegram bot.",
+      "path": "telegram",
+      "nodes": [
+        {
+          "id": "telegram.send_message",
+          "label": "Send a Telegram message",
+          "description": "Sends a message from a Telegram bot to a chat. chatId is a numeric chat id or @channelusername. parseMode formats the text (MarkdownV2, HTML or Markdown).",
+          "branches": [
+            "ok"
+          ],
+          "sideEffect": true,
+          "auth": {
+            "secrets": [
+              "TELEGRAM_BOT_TOKEN"
+            ],
+            "domains": [
+              "api.telegram.org"
+            ]
+          },
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "chatId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "parseMode": {
+                "type": "string",
+                "enum": [
+                  "MarkdownV2",
+                  "HTML",
+                  "Markdown"
+                ]
+              }
+            },
+            "required": [
+              "chatId",
+              "text"
+            ]
+          },
+          "outputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "messageId": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "messageId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
     }
   ]
 }
