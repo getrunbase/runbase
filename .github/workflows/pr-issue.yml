@@ -29,3 +29,27 @@ jobs:
             echo "::error::Add 'Closes #<issue>' (or 'Refs #<issue>' for a partial change) to the description, or the label no-issue for a change without an issue."
             exit 1
           fi
+
+  assign-author:
+    name: Assign the author to the closed issues
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.pull_request.user.type != 'Bot' &&
+      contains(fromJSON('["opened", "edited", "reopened"]'), github.event.action)
+    permissions:
+      issues: write
+    steps:
+      - name: Assign unassigned issues closed by this pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Same-repo "Closes #N" only; "Refs #N" is a partial change, never assigned.
+          for n in $(printf '%s' "$BODY" | grep -Eio '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -Eo '[0-9]+$' | sort -u); do
+            state=$(gh issue view "$n" -R "$REPO" --json state,assignees --jq '"\(.state) \(.assignees | length)"') || continue
+            if [ "$state" = "OPEN 0" ]; then
+              gh issue edit "$n" -R "$REPO" --add-assignee "$AUTHOR" || echo "::warning::Could not assign #$n to $AUTHOR."
+            fi
+          done
