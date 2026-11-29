@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { AppError } from "@getrunbase/core/app-error";
 import { READ_METHODS } from "@getrunbase/core/components";
 import { pagesService } from "@getrunbase/core/pages";
-import { componentCss } from "@/lib/component-css";
 import { z } from "zod";
 import { actionError, runAction } from "@/lib/action-error";
 import { id as idSchema, parseInput } from "@/lib/action-input";
@@ -20,20 +19,6 @@ const errorInput = z.object({
     .unknown()
     .transform((v) => (typeof v === "string" ? v.slice(0, 50_000) : undefined)),
 });
-
-// Compiled package (published, or draft if `draft`) mounted in the iframe.
-export async function pageBundle(id: string, draft = false) {
-  return runAction(async () => {
-    parseInput(pageId, id);
-    parseInput(draftFlag, draft);
-    const { ctx, shot } = await getTenant({ shot: true });
-    assertShot(shot, id);
-    const { bundle, sources, objects } = await pagesService.bundle(ctx, id, {
-      draft,
-    });
-    return { bundle, objects, css: await componentCss(sources) };
-  });
-}
 
 // SDK call relayed from the iframe; capture: reads only (the rest is
 // simulated). Error returned as a value: Next hides thrown messages.

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 import { pagesService } from "@getrunbase/core/pages";
 import { getTenant } from "@/lib/tenant";
 import { BuilderBar } from "./builder-bar";
@@ -8,6 +9,7 @@ import { showBadge } from "./badge";
 import { PoweredBadge } from "./powered-badge";
 import { PAGE_HOST } from "./host";
 import { pageTitle } from "@/lib/page-title";
+import { bundleUrl } from "@/lib/page-bundle-url";
 
 export const generateMetadata = pageTitle("page");
 
@@ -40,13 +42,16 @@ export default async function PageView({
       preview={draft}
     />
   );
+  // Versioned bundle URL, fetched while React hydrates (cached for a year).
+  const src = bundleUrl(page.id, page);
+  preload(src, { as: "fetch", crossOrigin: "anonymous" });
   const badge = await showBadge(ctx, { draft, shot: !!shot, builder });
   return (
     // No padding here: the page code owns its spacing, and the frame
     // fills the rest of the screen (no scrollbar when the content fits).
     <div className={PAGE_HOST}>
       {bar && <div className="px-4 pt-4 md:px-6">{bar}</div>}
-      <LivePage id={page.id} draft={draft} />
+      <LivePage id={page.id} draft={draft} src={src} />
       {badge && <PoweredBadge />}
     </div>
   );
