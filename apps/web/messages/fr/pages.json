@@ -20,7 +20,8 @@
     "component": "Composant : {name}",
     "leaving": "Vous quittez Runbase : {host}",
     "leavingOpen": "Ouvrir le lien",
-    "leavingCancel": "Annuler"
+    "leavingCancel": "Annuler",
+    "bundleTimeout": "Le code de la page a mis trop de temps à charger (max {ms} ms)."
   },
   "badge": {
     "text": "Propulsé par Runbase",

@@ -48,6 +48,13 @@ export const querySessions = pgTable("query_sessions", {
 // Page = multi-file TSX package. The `files`… columns hold the
 // draft; `currentVersion` points to the published snapshot (null = never published).
 export type PageFiles = Record<string, string>;
+// Stored compile error (same shape as components/compile CompileError).
+export type CompileFailure = {
+  file?: string;
+  line?: number;
+  col?: number;
+  text: string;
+};
 export const pages = pgTable(
   "pages",
   {
@@ -62,8 +69,17 @@ export const pages = pgTable(
     icon: text("icon").notNull().default("layout-dashboard"),
     files: jsonb("files").$type<PageFiles>().notNull(),
     entry: text("entry").notNull().default("index.tsx"),
-    // Compiled output of the draft (13.2), null until compiled.
+    // Compiled output of the draft (13.2), null until compiled. `bundleMap`:
+    // v3 sourcemap without sourcesContent; `bundleKey`: compiler that produced
+    // them (getCompilerKey), another key = stale.
     bundle: text("bundle"),
+    bundleMap: text("bundle_map"),
+    bundleKey: text("bundle_key"),
+    // sha1 of entry + files, written with the sources: cheap "sources
+    // unchanged" check and bundle reuse (null on rows from before 0009).
+    sourcesHash: text("sources_hash"),
+    // Compile errors when that compiler failed (bundle null): not retried.
+    bundleErrors: jsonb("bundle_errors").$type<CompileFailure[]>(),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
     // SDK permissions declared by the page.
     permissions: jsonb("permissions")
@@ -129,7 +145,15 @@ export const pageVersions = pgTable(
     version: integer("version").notNull(),
     files: jsonb("files").$type<PageFiles>().notNull(),
     entry: text("entry").notNull(),
+    // Kept for the current published version only (older ones: sources only).
     bundle: text("bundle"),
+    bundleMap: text("bundle_map"),
+    bundleKey: text("bundle_key"),
+    // sha1 of entry + files, written with the sources: cheap "sources
+    // unchanged" check and bundle reuse (null on rows from before 0009).
+    sourcesHash: text("sources_hash"),
+    // Compile errors when that compiler failed (bundle null): not retried.
+    bundleErrors: jsonb("bundle_errors").$type<CompileFailure[]>(),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
     permissions: jsonb("permissions")
       .$type<Record<string, unknown>>()

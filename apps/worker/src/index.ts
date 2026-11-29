@@ -2,6 +2,7 @@ import { busQueue } from "@getrunbase/core/bus";
 import { validateEnv } from "@getrunbase/core/env";
 import { loadExtensions, track } from "@getrunbase/core/extensions";
 import { createLogger, withContext } from "@getrunbase/core/logger";
+import { backfillPageBundles } from "@getrunbase/core/pages";
 import { purgeExpiredRecords } from "@getrunbase/core/records";
 import { startRetentionWorker } from "@getrunbase/core/retention";
 import { runsQueue, startRunsSweeper, startRunsWorker } from "@getrunbase/core/runs";
@@ -55,6 +56,11 @@ for (const w of workers)
 // Liveness (/healthz): true as long as no worker is stopped.
 const board = startBoard(() => !stopping && workers.every((w) => w.isRunning()));
 log.info("worker started");
+// Published page bundles missing or compiled by an older compiler:
+// precompiled once after a deploy (background, a failure is only logged).
+void backfillPageBundles()
+  .then((r) => r.compiled && log.info(r, "page bundles backfilled"))
+  .catch((err) => log.error({ err }, "page bundle backfill failed"));
 // Daily anonymous telemetry, RUNBASE_TELEMETRY=0 turns it off.
 const ping = startTelemetry({ log: { info: (m) => log.info(m) } });
 void track("worker.started");

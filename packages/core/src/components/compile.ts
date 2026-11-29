@@ -11,9 +11,16 @@
 // from the `files` map (no FS), per-package caps and external sourcemap
 // to map compile and runtime errors back to file:line:column.
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { SourceMap } from "node:module";
-import { posix } from "node:path";
-import { build, type Message, type Plugin } from "esbuild";
+import { dirname, join, posix } from "node:path";
+import {
+  context,
+  version as esbuildVersion,
+  type BuildOptions,
+  type Message,
+  type Plugin,
+} from "esbuild";
 import { appError } from "../errors/app-error";
 import { logger } from "../logger";
 import { lucideImports, lucideShim, lucideTable } from "./lucide";
@@ -21,6 +28,9 @@ import { lucideImports, lucideShim, lucideTable } from "./lucide";
 export const MAX_SOURCE = 100_000;
 export const MAX_BUNDLE = 300_000;
 const TIMEOUT_MS = 5_000;
+// Save-time compile (page.update/publish, first view of a legacy page): off
+// the request path of a viewer, so a slower host gets more room.
+export const STORE_TIMEOUT_MS = 20_000;
 // Per-package caps.
 export const MAX_PACKAGE_SOURCE = 500_000;
 export const MAX_PACKAGE_FILES = 100;
@@ -60,7 +70,69 @@ const HERE = import.meta.dirname as string | undefined;
 export const resolveDirs = () =>
   [HERE, process.cwd()].filter((d): d is string => !!d);
 
+// Bump when compile options or the vendor contract change: stored page
+// bundles compiled with another key are recompiled on the next view.
+const COMPILER_REV = 1;
+// Version of the lucide-react install esbuild bundles from `dirs`. Plain
+// file walk (node_modules lookup, like esbuild): `require` is rewritten by the
+// Next bundler, so it gave "?" in the web server and a real version in the
+// worker, and both kept overwriting each other's stored bundles.
+export function lucideVersion(dirs = resolveDirs()) {
+  for (let d of dirs)
+    for (;;) {
+      try {
+        const pkg = JSON.parse(
+          readFileSync(
+            join(d, "node_modules/lucide-react/package.json"),
+            "utf8",
+          ),
+        ) as { version?: string };
+        if (pkg.version) return pkg.version;
+      } catch {
+        // parent folder
+      }
+      const up = dirname(d);
+      if (up === d) break;
+      d = up;
+    }
+  throw appError("pages.lucideMissing", "lucide-react not found from {dirs}", {
+    dirs: dirs.join(", "),
+  });
+}
+let compilerKey: string | undefined;
+// Identifies the compiler output format (esbuild, lucide-react, options).
+export const getCompilerKey = () =>
+  (compilerKey ??= `${COMPILER_REV}:esbuild@${esbuildVersion}:lucide@${lucideVersion()}`);
+
 type Chain = { chain: string[] };
+
+// Builds with a time limit. On timeout the build is cancelled and disposed
+// (Promise.race alone leaves esbuild working, so timed-out saves piled up CPU).
+async function buildWithTimeout(
+  options: BuildOptions & { write: false },
+  timeoutMs: number,
+) {
+  const ctx = await context(options);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void ctx.cancel();
+  }, timeoutMs);
+  try {
+    const r = await ctx.rebuild();
+    if (timedOut) throw timeoutError(timeoutMs);
+    return r as typeof r & { outputFiles: NonNullable<typeof r.outputFiles> };
+  } catch (e) {
+    throw timedOut ? timeoutError(timeoutMs) : e;
+  } finally {
+    clearTimeout(timer);
+    void ctx.dispose();
+  }
+}
+const timeoutError = (max: number) =>
+  appError("pages.compileTimeout", "compilation too long (max {max} ms)", {
+    max,
+  });
 
 // Resolves `spec` relative to `from` in the package map.
 function resolveRelative(
@@ -248,11 +320,10 @@ export async function compileComponent(
     return {
       errors: [{ text: `source too large (max ${MAX_SOURCE} bytes)` }],
     };
-  let timer: NodeJS.Timeout | undefined;
   const deps = new Map<string, ComponentDep & { source: string }>();
   try {
-    const r = await Promise.race([
-      build({
+    const r = await buildWithTimeout(
+      {
         stdin: {
           contents: source,
           loader: "tsx",
@@ -278,21 +349,9 @@ export async function compileComponent(
             source,
           ),
         ],
-      }),
-      new Promise<never>((_, rej) => {
-        timer = setTimeout(
-          () =>
-            rej(
-              appError(
-                "pages.compileTimeout",
-                "compilation too long (max {max} ms)",
-                { max: TIMEOUT_MS },
-              ),
-            ),
-          TIMEOUT_MS,
-        );
-      }),
-    ]);
+      },
+      TIMEOUT_MS,
+    );
     const bundle = r.outputFiles[0]!.text;
     if (Buffer.byteLength(bundle) > MAX_BUNDLE)
       return {
@@ -321,8 +380,6 @@ export async function compileComponent(
         ? errs.map(toError)
         : [{ text: (e as Error).message }],
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -340,7 +397,10 @@ export function packageKey(
   entry: string,
   dirs: string[],
 ) {
-  const h = createHash("sha256").update(JSON.stringify([entry, dirs]));
+  // Compiler key included so the in-memory cache agrees with stored bundles.
+  const h = createHash("sha256").update(
+    JSON.stringify([getCompilerKey(), entry, dirs]),
+  );
   for (const p of Object.keys(files).sort())
     h.update(`\0${p}\0${files[p]!.length}\0${files[p]}`);
   return h.digest("hex");
@@ -349,11 +409,12 @@ export function packageKey(
 export const clearPackageCache = () => cache.clear();
 
 // Compiles a package (path -> source map) from `entry`. `map` = v3 sourcemap
-// of the bundle (sources = package paths), see originalPosition.
+// of the bundle (sources = package paths, no sourcesContent: the sources are
+// already stored), see originalPosition.
 export async function compilePackage(
   files: Record<string, string>,
   entry = "index.tsx",
-  opts: { dirs?: string[] } = {},
+  opts: { dirs?: string[]; timeoutMs?: number } = {},
 ): Promise<PackageResult> {
   const dirs = opts.dirs ?? resolveDirs();
   const key = packageKey(files, entry, dirs);
@@ -364,7 +425,7 @@ export async function compilePackage(
     return hit;
   }
   const start = performance.now();
-  const r = await compileUncached(files, entry, dirs);
+  const r = await compileUncached(files, entry, dirs, opts.timeoutMs ?? TIMEOUT_MS);
   const ms = Math.round(performance.now() - start);
   logger.info(
     {
@@ -393,6 +454,7 @@ export async function warmCompiler() {
     },
     "index.tsx",
     resolveDirs(),
+    TIMEOUT_MS,
   );
   logger.info(
     { compileMs: Math.round(performance.now() - start), errors: r.errors.length },
@@ -404,6 +466,7 @@ async function compileUncached(
   files: Record<string, string>,
   entry: string,
   dirs: string[],
+  timeoutMs: number,
 ): Promise<PackageResult> {
   const paths = Object.keys(files);
   if (paths.length > MAX_PACKAGE_FILES)
@@ -415,13 +478,13 @@ async function compileUncached(
     };
   if (!(entry in files))
     return { errors: [{ file: entry, text: `entry not found: ${entry}` }] };
-  let timer: NodeJS.Timeout | undefined;
   try {
-    const r = await Promise.race([
-      build({
+    const r = await buildWithTimeout(
+      {
         entryPoints: [entry],
         outfile: "bundle.js",
         sourcemap: "external",
+        sourcesContent: false,
         bundle: true,
         write: false,
         format: "iife",
@@ -436,21 +499,9 @@ async function compileUncached(
         plugins: [
           plugin(undefined, new Map(), dirs, files),
         ],
-      }),
-      new Promise<never>((_, rej) => {
-        timer = setTimeout(
-          () =>
-            rej(
-              appError(
-                "pages.compileTimeout",
-                "compilation too long (max {max} ms)",
-                { max: TIMEOUT_MS },
-              ),
-            ),
-          TIMEOUT_MS,
-        );
-      }),
-    ]);
+      },
+      timeoutMs,
+    );
     const out = (ext: string) =>
       r.outputFiles.find((f) => f.path.endsWith(ext))!.text;
     const bundle = out(".js");
@@ -479,8 +530,6 @@ async function compileUncached(
         ? errs.map(toError)
         : [{ text: (e as Error).message }],
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -488,7 +537,12 @@ async function compileUncached(
 export function originalPosition(map: string, line: number, col: number) {
   const o = new SourceMap(JSON.parse(map)).findOrigin(line, col);
   return "fileName" in o
-    ? { file: o.fileName, line: o.lineNumber, col: o.columnNumber }
+    ? {
+        file: o.fileName,
+        line: Math.max(1, o.lineNumber),
+        // A frame past the mapped range yields a negative column.
+        col: Math.max(1, o.columnNumber),
+      }
     : undefined;
 }
 

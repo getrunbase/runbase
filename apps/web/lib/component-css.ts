@@ -6,6 +6,7 @@
 // utilities of the given sources (component + @components dependencies).
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -54,8 +55,26 @@ export function candidates(sources: string[]): string[] {
   );
 }
 
+// Same sources, same CSS: the output is kept per sources hash (bounded LRU),
+// so a page view no longer rebuilds Tailwind once its CSS is known.
+const CSS_CACHE_MAX = 200;
+const cssCache = new Map<string, string>();
+
 export async function componentCss(sources: string[]): Promise<string> {
-  return (await compiler(ENTRY_UTILS)).build(candidates(sources));
+  const h = createHash("sha1");
+  for (const s of sources) h.update(s).update("\0");
+  const key = h.digest("hex");
+  const hit = cssCache.get(key);
+  if (hit !== undefined) {
+    cssCache.delete(key);
+    cssCache.set(key, hit);
+    return hit;
+  }
+  const css = (await compiler(ENTRY_UTILS)).build(candidates(sources));
+  cssCache.set(key, css);
+  if (cssCache.size > CSS_CACHE_MAX)
+    cssCache.delete(cssCache.keys().next().value!);
+  return css;
 }
 
 let base: Promise<string> | undefined;

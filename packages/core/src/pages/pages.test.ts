@@ -7,7 +7,7 @@ import type { TenantContext } from "../tenant";
 import { AppError } from "../errors/app-error";
 import { invalidateEntitlements } from "../entitlements";
 import { registerExtensions, resetExtensions } from "../extensions";
-import { pagesService as pg } from "./index";
+import { bundleTag, hashSources, pagesService as pg } from "./index";
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
 after(() => setImmediate(() => process.exit(0)));
@@ -284,4 +284,212 @@ test("quota:pages caps first publishes across the organization; unlimited by def
     resetExtensions();
     invalidateEntitlements();
   }
+});
+
+test("stored bundles: compiled on save, read on view, stale key recompiled, old versions sources only", async () => {
+  const { getCompilerKey } = await import("../components/compile");
+  const { bigPackage } = await import("./pages.fixtures");
+  const a = await owner("Stored bundle");
+  const created = await pg.create(a, {
+    name: "B",
+    files: { "index.tsx": code("one") },
+  });
+  assert.equal("bundle" in created, false, "bundle never returned");
+  assert.deepEqual(created.compileErrors, []);
+  const cols = async (table: string) =>
+    table === "pages"
+      ? (
+          await sql`select bundle, bundle_map, bundle_key from pages where id = ${created.id}`
+        )[0]!
+      : await sql`select version, bundle, bundle_map, bundle_key from page_versions where page_id = ${created.id} order by version`;
+  const draft = (await cols("pages")) as Record<string, string>;
+  assert.match(draft.bundle!, /one/);
+  assert.equal(draft.bundle_key, getCompilerKey());
+  assert.equal(JSON.parse(draft.bundle_map!).sourcesContent, undefined);
+
+  // Publish moves the output to page_versions: stored once, not twice.
+  await pg.publish(a, created.id);
+  const view = await pg.bundle(a, created.id);
+  assert.match(view.bundle, /one/);
+  assert.equal(((await cols("pages")) as Record<string, null>).bundle, null);
+  assert.match((await pg.bundle(a, created.id, { draft: true })).bundle, /one/);
+
+  // Stale compiler key: recompiled on view and persisted.
+  await sql`update page_versions set bundle = 'stale', bundle_key = 'old' where page_id = ${created.id}`;
+  assert.match((await pg.bundle(a, created.id)).bundle, /one/);
+  const [v1] = (await cols("versions")) as Record<string, string>[];
+  assert.equal(v1!.bundle_key, getCompilerKey());
+
+  // New version: the old one keeps its sources only.
+  const up = await pg.update(a, created.id, {
+    files: { "index.tsx": code("two") },
+    publish: true,
+  });
+  assert.equal("bundle" in up!, false);
+  const vs = (await cols("versions")) as Record<string, string | null>[];
+  assert.equal(vs[0]!.bundle, null);
+  assert.equal(vs[0]!.bundle_map, null);
+  assert.match(vs[1]!.bundle!, /two/);
+  assert.match((await pg.bundle(a, created.id)).bundle, /two/);
+
+  // Restore recompiles the old version's sources.
+  await pg.restore(a, created.id, 1);
+  const [hashed] =
+    await sql`select sources_hash from page_versions where page_id = ${created.id} order by version desc limit 1`;
+  assert.equal(
+    hashed!.sources_hash,
+    hashSources({ files: { "index.tsx": code("one") }, entry: "index.tsx" }),
+  );
+  assert.match((await pg.bundle(a, created.id)).bundle, /one/);
+  assert.match((await pg.bundle(a, created.id, { draft: true })).bundle, /one/);
+
+  assert.equal(((await cols("pages")) as Record<string, null>).bundle, null);
+
+  // Legacy page (null bundle): compiled once on first view, then persisted.
+  await sql`update page_versions set bundle = null, bundle_map = null, bundle_key = null where page_id = ${created.id}`;
+  await pg.bundle(a, created.id, { draft: true });
+  const cur = ((await cols("versions")) as Record<string, string>[]).at(-1)!;
+  assert.equal(cur.bundle_key, getCompilerKey());
+  await sql`update pages set has_draft = true, bundle = null, bundle_key = null where id = ${created.id}`;
+  await pg.bundle(a, created.id, { draft: true });
+  assert.ok(((await cols("pages")) as Record<string, string>).bundle);
+
+  // Backfill: a stale published version is precompiled without a view.
+  const { backfillPageBundles } = await import("./index");
+  await sql`update page_versions set bundle = null, bundle_key = 'old' where page_id = ${created.id}`;
+  assert.ok((await backfillPageBundles()).compiled >= 1);
+  const filled = ((await cols("versions")) as Record<string, string>[]).at(-1)!;
+  assert.equal(filled.bundle_key, getCompilerKey());
+  assert.match(filled.bundle!, /one/);
+
+  // Compile errors are returned on save, the draft is kept without bundle.
+  const bad = await pg.patchFiles(a, created.id, [
+    { op: "write", path: "index.tsx", source: "export default (" },
+  ]);
+  assert.ok(bad!.compileErrors.length);
+  assert.equal(((await cols("pages")) as Record<string, string>).bundle, null);
+
+  // The failure is stored (no recompile on view), publish is refused.
+  const failed = (await cols("pages")) as Record<string, unknown>;
+  assert.equal(failed.bundle_key, getCompilerKey());
+  await sql`update pages set bundle_errors = '[{"text":"stored"}]' where id = ${created.id}`;
+  await assert.rejects(pg.bundle(a, created.id, { draft: true }), /stored/);
+  await assert.rejects(
+    pg.publish(a, created.id),
+    /pages.compileFailed|Compilation failed/,
+  );
+  assert.match(
+    (await pg.bundle(a, created.id)).bundle,
+    /one/,
+    "published kept",
+  );
+
+  // update() with a full `files` replacement returns the compile errors.
+  const badFiles = await pg.update(a, created.id, {
+    files: { "index.tsx": "export default () => <p>" },
+  });
+  assert.ok((badFiles as { compileErrors: unknown[] }).compileErrors.length);
+  await assert.rejects(
+    pg.update(a, created.id, {
+      files: { "index.tsx": "export default () => <p>" },
+      publish: true,
+    }),
+    /Compilation failed/,
+  );
+  const fixed = await pg.update(a, created.id, {
+    name: "B2",
+    files: { "index.tsx": code("three") },
+    publish: true,
+  });
+  assert.deepEqual((fixed as { compileErrors: unknown[] }).compileErrors, []);
+  assert.equal(fixed!.name, "B2");
+  assert.match((await pg.bundle(a, created.id)).bundle, /three/);
+
+  // Create with publish refuses a package that does not compile.
+  await assert.rejects(
+    pg.create(a, {
+      name: "X",
+      files: { "index.tsx": "export default (" },
+      publish: true,
+    }),
+    /Compilation failed/,
+  );
+
+  // Big package: 30 files, icons, @ui components.
+  const big = await pg.create(a, { name: "Big", files: bigPackage(30) });
+  assert.deepEqual(big.compileErrors, []);
+  const out = await pg.bundle(a, big.id, { draft: true });
+  assert.ok(out.bundle.length > 10_000);
+  assert.equal(out.sources.length, 30);
+});
+
+test("restore reuses the stored bundle of identical sources, concurrent first views compile once", async () => {
+  const a = await owner("Restore reuse");
+  const p = await pg.create(a, {
+    name: "R",
+    files: { "index.tsx": code("same") },
+    publish: true,
+  });
+  // v2 has the same sources as v1 (publish of an identical draft).
+  await pg.update(a, p.id, {
+    files: { "index.tsx": code("same") },
+    publish: true,
+  });
+  await sql`update page_versions set bundle = 'reused' || bundle where page_id = ${p.id} and version = 2`;
+  await pg.restore(a, p.id, 1);
+  assert.match((await pg.bundle(a, p.id)).bundle, /^reused/, "no recompile");
+
+  // Same hash, key order independent.
+  assert.equal(
+    hashSources({ files: { a: "1", b: "2" }, entry: "a" }),
+    hashSources({ files: { b: "2", a: "1" }, entry: "a" }),
+  );
+
+  // N concurrent first views of a page without bundle: one compile.
+  await sql`update page_versions set bundle = null, bundle_key = null, sources_hash = null, files = ${sql.json({ "index.tsx": code("concurrent") })} where page_id = ${p.id}`;
+  const { compileStats } = await import("./index");
+  const before = compileStats.runs;
+  const views = await Promise.all(
+    Array.from({ length: 8 }, () => pg.bundle(a, p.id)),
+  );
+  assert.ok(views.every((v) => /concurrent/.test(v.bundle)));
+  const n = compileStats.runs - before;
+  assert.equal(n, 1, `compiled ${n} times`);
+});
+
+test("reportError: location resolved from the stored sourcemap", async () => {
+  const a = await owner("Locate");
+  const p = await pg.create(a, {
+    name: "L",
+    files: { "index.tsx": `export default () => { throw new Error("x"); };` },
+    publish: true,
+  });
+  const { bundle } = await pg.bundle(a, p.id);
+  const line = bundle.split("\n").findIndex((l) => l.includes("Error("));
+  const col = bundle.split("\n")[line]!.indexOf("Error(");
+  const err = await pg.reportError(a, p.id, {
+    message: "x",
+    stack: `Error: x\n    at runbase-page.js:${line + 1}:${col}`,
+  });
+  assert.match(err!.location ?? "", /^index\.tsx:1:/);
+});
+
+test("bundleTag: changes with version, draft and sources, not with reads", async () => {
+  const a = await owner("Tags");
+  const p = await pg.create(a, {
+    name: "T",
+    files: { "index.tsx": code("one") },
+    publish: true,
+  });
+  const v1 = bundleTag((await pg.get(a, p.id))!);
+  assert.match(v1, /^v1-[0-9a-f]{16}$/);
+  assert.equal(bundleTag((await pg.get(a, p.id))!), v1, "stable");
+  await pg.update(a, p.id, { files: { "index.tsx": code("two") } });
+  const d = bundleTag((await pg.get(a, p.id, { draft: true }))!);
+  assert.match(d, /^d-/);
+  assert.equal(bundleTag((await pg.get(a, p.id))!), v1, "draft leaves v1");
+  await pg.publish(a, p.id);
+  const v2 = bundleTag((await pg.get(a, p.id))!);
+  assert.match(v2, /^v2-/);
+  assert.equal(v2.slice(3), d.slice(2), "published draft keeps its hash");
 });
