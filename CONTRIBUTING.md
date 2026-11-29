@@ -121,7 +121,7 @@ Review process:
 
 A connector adds action nodes (send an email, create a deal, add a lead...) that any workflow can use. It is the easiest way to make a first contribution.
 
-1. **Pick an issue.** Open issues are listed under the [`area: connectors`](../../issues?q=is%3Aopen+label%3A%22area%3A+connectors%22) label; start with `good first issue`. Comment on the issue so a maintainer assigns it to you. For a service with no issue, open a [connector request](../../issues/new?template=connector_request.yml) first.
+1. **Pick an issue.** Open issues are listed under the [`area: connectors`](../../issues?q=is%3Aopen+label%3A%22area%3A+connectors%22) label; start with `good first issue`. Comment `/assign` on the issue to take it. Open a draft pull request with `Closes #<issue>` within 7 days, otherwise the issue is released for someone else. For a service with no issue, open a [connector request](../../issues/new?template=connector_request.yml) first.
 2. **Copy the example.** `connectors/slack/` is the complete reference. Run `pnpm runbase node init <slug> --dir connectors`, then align the files with it:
    - `index.ts`: the nodes, written with `defineNode` (ids `<slug>.<action>`, zod inputs and outputs, `auth.secrets` and `auth.domains`);
    - `<slug>.test.ts`: tests against a mocked `fetch`, no network call;

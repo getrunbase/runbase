@@ -1,0 +1,37 @@
+# "/assign" in a comment assigns an accepted, unassigned issue to the commenter
+# (moving it to "In progress" is left to the project workflows).
+name: Assign
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    name: Self-assign with /assign
+    runs-on: ubuntu-latest
+    if: >-
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/assign')
+    steps:
+      - name: Assign the commenter
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          USER: ${{ github.event.comment.user.login }}
+          ASSIGNEES: ${{ join(github.event.issue.assignees.*.login, ',') }}
+          ACCEPTED: ${{ contains(github.event.issue.labels.*.name, 'status: accepted') }}
+        run: |
+          if [ "$ACCEPTED" != "true" ]; then
+            msg="This issue is not accepted yet (label status: accepted). A maintainer will answer here."
+          elif [ -n "$ASSIGNEES" ]; then
+            msg="Already assigned to @$ASSIGNEES. Pick another issue, or ask here if it looks inactive."
+          else
+            gh issue edit "$ISSUE" -R "$REPO" --add-assignee "$USER"
+            msg="Assigned to @$USER. Open a draft pull request with \"Closes #$ISSUE\" within 7 days, or the issue is released for someone else."
+          fi
+          gh issue comment "$ISSUE" -R "$REPO" --body "$msg"
