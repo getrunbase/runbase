@@ -10,10 +10,13 @@
 // `../lib/y`, optional .ts/.tsx extension, folder `index.tsx`) resolved
 // from the `files` map (no FS), per-package caps and external sourcemap
 // to map compile and runtime errors back to file:line:column.
+import { createHash } from "node:crypto";
 import { SourceMap } from "node:module";
 import { posix } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { appError } from "../errors/app-error";
+import { logger } from "../logger";
+import { lucideImports, lucideShim, lucideTable } from "./lucide";
 
 export const MAX_SOURCE = 100_000;
 export const MAX_BUNDLE = 300_000;
@@ -80,6 +83,7 @@ function plugin(
   deps: Map<string, ComponentDep & { source: string }>,
   dirs: string[],
   files?: Record<string, string>,
+  stdin?: string,
 ): Plugin {
   return {
     name: "imports",
@@ -95,6 +99,9 @@ function plugin(
         }
         if (a.kind === "entry-point" || (a.pluginData as { real?: true })?.real)
           return undefined;
+        // Per-icon re-exports of the lucide shim: normal resolution from the
+        // lucide-react folder (resolveDir).
+        if (a.namespace === "lucide") return undefined;
         // lucide-react internal files: normal resolution, React vendor.
         if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(a.importer))
           return a.path === "react" || a.path.startsWith("react/")
@@ -107,7 +114,26 @@ function plugin(
               resolveDir,
               pluginData: { real: true },
             });
-            if (!r.errors.length) return { path: r.path };
+            if (r.errors.length) continue;
+            // Source of the importer, to re-export only the icons it uses.
+            const source =
+              a.namespace === "pkg"
+                ? files?.[a.importer]
+                : a.namespace === "components"
+                  ? deps.get(a.importer)?.source
+                  : stdin;
+            const names = source === undefined ? null : lucideImports(source);
+            const table = names && lucideTable(r.path);
+            if (!table || !names || names.includes("icons"))
+              return { path: r.path };
+            return {
+              path: `${a.namespace}:${a.importer}`,
+              namespace: "lucide",
+              pluginData: {
+                contents: lucideShim(table, names),
+                dir: table.dir,
+              },
+            };
           }
           return { errors: [{ text: `lucide-react not found (${dirs})` }] };
         }
@@ -178,6 +204,10 @@ function plugin(
         loader: "tsx",
         pluginData: a.pluginData,
       }));
+      b.onLoad({ filter: /.*/, namespace: "lucide" }, (a) => {
+        const d = a.pluginData as { contents: string; dir: string };
+        return { contents: d.contents, resolveDir: d.dir, loader: "js" };
+      });
       b.onLoad({ filter: /.*/, namespace: "vendor" }, (a) => ({
         contents: `module.exports = globalThis.__vendor[${JSON.stringify(a.path)}];`,
         loader: "js",
@@ -190,11 +220,14 @@ function plugin(
 // not act on: keep the package-relative part only.
 const NODE_MODULES =
   /(?:[^\s"'`()]*[\\/])?node_modules[\\/](?:\.pnpm[\\/][^\\/\s]+[\\/]node_modules[\\/])?/g;
-export const stripInternalPaths = (s: string) => s.replace(NODE_MODULES, "");
+// Virtual lucide shim paths ("lucide:pkg:index.tsx") read as lucide-react.
+const LUCIDE_PATH = /lucide:[^"\s]+/g;
+export const stripInternalPaths = (s: string) =>
+  s.replace(LUCIDE_PATH, "lucide-react").replace(NODE_MODULES, "");
 
 const toError = (m: Message): CompileError => ({
   ...(m.location?.file
-    ? { file: stripInternalPaths(m.location.file.replace(/^pkg:/, "")) }
+    ? { file: stripInternalPaths(m.location.file).replace(/^pkg:/, "") }
     : {}),
   line: m.location?.line,
   col: m.location?.column,
@@ -236,7 +269,15 @@ export async function compileComponent(
         keepNames: true, // component names in React stacks
         legalComments: "none",
         logLevel: "silent",
-        plugins: [plugin(opts.resolve, deps, opts.dirs ?? resolveDirs())],
+        plugins: [
+          plugin(
+            opts.resolve,
+            deps,
+            opts.dirs ?? resolveDirs(),
+            undefined,
+            source,
+          ),
+        ],
       }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(
@@ -289,12 +330,80 @@ export type PackageResult =
   | { bundle: string; map: string; errors: [] }
   | { bundle?: undefined; map?: undefined; errors: CompileError[] };
 
+// In-memory LRU of successful compiles, keyed by a hash of entry + files +
+// resolve dirs: the iframe route recompiles the same package on every view.
+const CACHE_MAX = 32;
+const cache = new Map<string, PackageResult>();
+
+export function packageKey(
+  files: Record<string, string>,
+  entry: string,
+  dirs: string[],
+) {
+  const h = createHash("sha256").update(JSON.stringify([entry, dirs]));
+  for (const p of Object.keys(files).sort())
+    h.update(`\0${p}\0${files[p]!.length}\0${files[p]}`);
+  return h.digest("hex");
+}
+
+export const clearPackageCache = () => cache.clear();
+
 // Compiles a package (path -> source map) from `entry`. `map` = v3 sourcemap
 // of the bundle (sources = package paths), see originalPosition.
 export async function compilePackage(
   files: Record<string, string>,
   entry = "index.tsx",
   opts: { dirs?: string[] } = {},
+): Promise<PackageResult> {
+  const dirs = opts.dirs ?? resolveDirs();
+  const key = packageKey(files, entry, dirs);
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key); // refresh LRU order
+    cache.set(key, hit);
+    return hit;
+  }
+  const start = performance.now();
+  const r = await compileUncached(files, entry, dirs);
+  const ms = Math.round(performance.now() - start);
+  logger.info(
+    {
+      compileMs: ms,
+      files: Object.keys(files).length,
+      bundleBytes: r.bundle?.length,
+      errors: r.errors.length,
+    },
+    "page compiled",
+  );
+  if (r.bundle) {
+    cache.set(key, r);
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+  }
+  return r;
+}
+
+// Startup warm-up: spawns the esbuild service and parses the lucide barrel
+// so the first real page view does not pay for it.
+export async function warmCompiler() {
+  const start = performance.now();
+  const r = await compileUncached(
+    {
+      "index.tsx":
+        'import { Check } from "lucide-react";\nexport default () => <Check />;',
+    },
+    "index.tsx",
+    resolveDirs(),
+  );
+  logger.info(
+    { compileMs: Math.round(performance.now() - start), errors: r.errors.length },
+    "page compiler warmed up",
+  );
+}
+
+async function compileUncached(
+  files: Record<string, string>,
+  entry: string,
+  dirs: string[],
 ): Promise<PackageResult> {
   const paths = Object.keys(files);
   if (paths.length > MAX_PACKAGE_FILES)
@@ -325,7 +434,7 @@ export async function compilePackage(
         legalComments: "none",
         logLevel: "silent",
         plugins: [
-          plugin(undefined, new Map(), opts.dirs ?? resolveDirs(), files),
+          plugin(undefined, new Map(), dirs, files),
         ],
       }),
       new Promise<never>((_, rej) => {
