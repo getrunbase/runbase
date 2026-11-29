@@ -193,6 +193,12 @@ Claude Desktop / claude.ai: Settings → Connectors → Add custom connector.
 ChatGPT (web): chatgpt.com/plugins → Add custom MCP server. Any other MCP client:
 the URL with OAuth, or an API key as `Authorization: Bearer <key>`.
 
+Install the Runbase best-practices skill so your agent follows the build rules:
+
+```sh
+npx skills add getrunbase/runbase
+```
+
 HTTPS, backups and upgrades: [self-hosting guide](docs/self-hosting.md).
 
 ## Documentation
