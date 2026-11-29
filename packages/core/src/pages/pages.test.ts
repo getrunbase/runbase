@@ -7,7 +7,7 @@ import type { TenantContext } from "../tenant";
 import { AppError } from "../errors/app-error";
 import { invalidateEntitlements } from "../entitlements";
 import { registerExtensions, resetExtensions } from "../extensions";
-import { pagesService as pg } from "./index";
+import { hashSources, pagesService as pg } from "./index";
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
 after(() => setImmediate(() => process.exit(0)));
@@ -334,6 +334,12 @@ test("stored bundles: compiled on save, read on view, stale key recompiled, old 
 
   // Restore recompiles the old version's sources.
   await pg.restore(a, created.id, 1);
+  const [hashed] =
+    await sql`select sources_hash from page_versions where page_id = ${created.id} order by version desc limit 1`;
+  assert.equal(
+    hashed!.sources_hash,
+    hashSources({ files: { "index.tsx": code("one") }, entry: "index.tsx" }),
+  );
   assert.match((await pg.bundle(a, created.id)).bundle, /one/);
   assert.match((await pg.bundle(a, created.id, { draft: true })).bundle, /one/);
 
@@ -415,6 +421,40 @@ test("stored bundles: compiled on save, read on view, stale key recompiled, old 
   const out = await pg.bundle(a, big.id, { draft: true });
   assert.ok(out.bundle.length > 10_000);
   assert.equal(out.sources.length, 30);
+});
+
+test("restore reuses the stored bundle of identical sources, concurrent first views compile once", async () => {
+  const a = await owner("Restore reuse");
+  const p = await pg.create(a, {
+    name: "R",
+    files: { "index.tsx": code("same") },
+    publish: true,
+  });
+  // v2 has the same sources as v1 (publish of an identical draft).
+  await pg.update(a, p.id, {
+    files: { "index.tsx": code("same") },
+    publish: true,
+  });
+  await sql`update page_versions set bundle = 'reused' || bundle where page_id = ${p.id} and version = 2`;
+  await pg.restore(a, p.id, 1);
+  assert.match((await pg.bundle(a, p.id)).bundle, /^reused/, "no recompile");
+
+  // Same hash, key order independent.
+  assert.equal(
+    hashSources({ files: { a: "1", b: "2" }, entry: "a" }),
+    hashSources({ files: { b: "2", a: "1" }, entry: "a" }),
+  );
+
+  // N concurrent first views of a page without bundle: one compile.
+  await sql`update page_versions set bundle = null, bundle_key = null, sources_hash = null, files = ${sql.json({ "index.tsx": code("concurrent") })} where page_id = ${p.id}`;
+  const { compileStats } = await import("./index");
+  const before = compileStats.runs;
+  const views = await Promise.all(
+    Array.from({ length: 8 }, () => pg.bundle(a, p.id)),
+  );
+  assert.ok(views.every((v) => /concurrent/.test(v.bundle)));
+  const n = compileStats.runs - before;
+  assert.equal(n, 1, `compiled ${n} times`);
 });
 
 test("reportError: location resolved from the stored sourcemap", async () => {

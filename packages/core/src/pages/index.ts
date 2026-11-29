@@ -2,7 +2,18 @@
 // `entry` entry point). The `pages` columns hold the draft; publishing
 // pins an immutable snapshot in `page_versions`, pointed to by currentVersion.
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, gt, isNotNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { requireScope } from "../api-keys";
 import { audit } from "../audit";
@@ -124,8 +135,42 @@ const compiledOf = (c: Compiled): Compiled => ({
   bundleErrors: c.bundleErrors,
 });
 
+type Sources = { files: PageFiles; entry: string };
+// sha1 of entry + files (key order independent): stored next to the sources.
+export function hashSources(p: Sources) {
+  const files = Object.keys(p.files)
+    .sort()
+    .map((k) => [k, p.files[k]]);
+  return createHash("sha1")
+    .update(JSON.stringify([p.entry, files]))
+    .digest("hex");
+}
+// Stored hash, or computed for rows from before it existed.
+const sourcesHashOf = (p: Sources & { sourcesHash?: string | null }) =>
+  p.sourcesHash ?? hashSources(p);
+
+// In-flight (and just finished) compiles by compiler key + sources hash: concurrent first views
+// (or a view racing the backfill) of the same sources share one compile.
+const inflight = new Map<string, ReturnType<typeof compileOnce>>();
+function compileStored(p: Sources & { sourcesHash?: string | null }) {
+  const key = `${getCompilerKey()}:${sourcesHashOf(p)}`;
+  let run = inflight.get(key);
+  if (!run) {
+    // Kept a few seconds after it settles: a view that read the row before
+    // the result was persisted reuses it instead of compiling again.
+    run = compileOnce(p).finally(() =>
+      setTimeout(() => inflight.delete(key), 5_000).unref(),
+    );
+    inflight.set(key, run);
+  }
+  return run;
+}
+
 // Compiles a package for storage (save time or first view, never on every view).
-async function compileStored(p: { files: PageFiles; entry: string }) {
+// Compiles actually run (tests: single-flight).
+export const compileStats = { runs: 0 };
+async function compileOnce(p: Sources) {
+  compileStats.runs++;
   const r = await compilePackage(p.files, p.entry, {
     timeoutMs: STORE_TIMEOUT_MS,
   });
@@ -146,7 +191,7 @@ async function compileStored(p: { files: PageFiles; entry: string }) {
 
 // Stored output when fresh, otherwise a new compile (outside any transaction).
 const ensureCompiled = async (
-  p: Compiled & { files: PageFiles; entry: string },
+  p: Compiled & Sources & { sourcesHash?: string | null },
 ) => (fresh(p) ? compiledOf(p) : (await compileStored(p)).compiled);
 
 // Never publish a package that does not compile.
@@ -155,9 +200,20 @@ function requireBundle(c: Compiled) {
 }
 
 const sameSources = (
-  a: { files: PageFiles; entry: string },
-  b: { files: PageFiles; entry: string },
-) => a.entry === b.entry && JSON.stringify(a.files) === JSON.stringify(b.files);
+  a: Sources & { sourcesHash?: string | null },
+  b: Sources & { sourcesHash?: string | null },
+) => sourcesHashOf(a) === sourcesHashOf(b);
+
+// Rows whose sources are still `p`'s (hash, or jsonb for rows without hash).
+const sourcesMatch = (p: Sources & { sourcesHash?: string | null }) =>
+  or(
+    eq(pages.sourcesHash, sourcesHashOf(p)),
+    and(
+      isNull(pages.sourcesHash),
+      eq(pages.files, p.files),
+      eq(pages.entry, p.entry),
+    ),
+  );
 
 // Rows returned to callers: the compiled output stays server side.
 function strip<T extends Partial<Compiled>>(row: T) {
@@ -219,6 +275,7 @@ async function publishRow(
     version: v,
     files: p.files,
     entry: p.entry,
+    sourcesHash: hashSources(p),
     ...compiled,
     deps: p.deps,
     permissions: p.permissions,
@@ -262,6 +319,7 @@ async function editDraft(
       .set({
         files: next.files,
         entry: next.entry,
+        sourcesHash: hashSources(next),
         deps: next.deps,
         permissions: next.permissions,
         // Sources changed: the compiled output is no longer up to date (13.2).
@@ -286,13 +344,7 @@ async function storeDraft(ctx: TenantContext, row: PageRow) {
     tx
       .update(pages)
       .set(compiled)
-      .where(
-        and(
-          inWs(ctx, row.id),
-          eq(pages.files, row.files),
-          eq(pages.entry, row.entry),
-        ),
-      ),
+      .where(and(inWs(ctx, row.id), sourcesMatch(row))),
   );
   return { ...strip(row), compileErrors: errors };
 }
@@ -353,17 +405,11 @@ async function compiledPage(
     p.version === null
       ? tx
           .update(pages)
-          .set(compiled)
-          .where(
-            and(
-              inWs(ctx, id),
-              eq(pages.files, p.files),
-              eq(pages.entry, p.entry),
-            ),
-          )
+          .set({ ...compiled, sourcesHash: sourcesHashOf(p) })
+          .where(and(inWs(ctx, id), sourcesMatch(p)))
       : tx
           .update(pageVersions)
-          .set(compiled)
+          .set({ ...compiled, sourcesHash: sourcesHashOf(p) })
           .where(
             and(
               eq(pageVersions.pageId, id),
@@ -394,6 +440,7 @@ export async function backfillPageBundles(opts: { batch?: number } = {}) {
         version: pageVersions.version,
         files: pageVersions.files,
         entry: pageVersions.entry,
+        sourcesHash: pageVersions.sourcesHash,
       })
       .from(pageVersions)
       .innerJoin(
@@ -410,7 +457,7 @@ export async function backfillPageBundles(opts: { batch?: number } = {}) {
       const out = await compileStored(r);
       await db
         .update(pageVersions)
-        .set(out.compiled)
+        .set({ ...out.compiled, sourcesHash: sourcesHashOf(r) })
         .where(
           and(
             eq(pageVersions.pageId, r.pageId),
@@ -538,6 +585,7 @@ export const pagesService = {
           ...(icon && { icon }),
           files: input.files,
           entry,
+          sourcesHash: hashSources({ files: input.files, entry }),
           deps: input.deps ?? {},
           permissions: input.permissions ?? {},
           ...compiled,
@@ -673,6 +721,7 @@ export const pagesService = {
         .set({
           files: v.files,
           entry: v.entry,
+          sourcesHash: sourcesHashOf(v),
           // Draft = published: the output is read from page_versions.
           ...NOT_COMPILED,
           deps: v.deps,
@@ -697,13 +746,25 @@ export const pagesService = {
   // (any draft is discarded).
   restore: async (ctx: TenantContext, id: string, v: number) => {
     await requireScope(ctx, "write");
-    const old = await withTenant(ctx, async (tx) =>
-      (await load(tx, ctx, id)) ? version(tx, id, v) : null,
+    const found = await withTenant(ctx, async (tx) => {
+      const p = await load(tx, ctx, id);
+      if (!p) return null;
+      const old = await version(tx, id, v);
+      const cur =
+        p.currentVersion && p.currentVersion !== v
+          ? await version(tx, id, p.currentVersion)
+          : null;
+      return old && { old, reuse: [p, cur] };
+    });
+    if (!found) return null;
+    const { old } = found;
+    // Old versions keep sources only: reuse a fresh stored output of the same
+    // sources (current version or draft), else compile here, before the
+    // transaction (versions are immutable, so the output stays valid).
+    const same = found.reuse.find(
+      (c) => c && c.bundle && fresh(c) && sameSources(c, old),
     );
-    if (!old) return null;
-    // Old versions keep sources only: compiled here, before the transaction
-    // (versions are immutable, so the output stays valid).
-    const compiled = await ensureCompiled(old);
+    const compiled = await ensureCompiled(same ?? old);
     requireBundle(compiled);
     return withTenant(ctx, async (tx) => {
       const p = await load(tx, ctx, id);
@@ -725,6 +786,7 @@ export const pagesService = {
         .set({
           files: old.files,
           entry: old.entry,
+          sourcesHash: sourcesHashOf(old),
           deps: old.deps,
           permissions: old.permissions,
         })

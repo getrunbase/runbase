@@ -11,11 +11,13 @@
 // from the `files` map (no FS), per-package caps and external sourcemap
 // to map compile and runtime errors back to file:line:column.
 import { createHash } from "node:crypto";
-import { createRequire, SourceMap } from "node:module";
-import { posix } from "node:path";
+import { readFileSync } from "node:fs";
+import { SourceMap } from "node:module";
+import { dirname, join, posix } from "node:path";
 import {
-  build,
+  context,
   version as esbuildVersion,
+  type BuildOptions,
   type Message,
   type Plugin,
 } from "esbuild";
@@ -71,18 +73,31 @@ export const resolveDirs = () =>
 // Bump when compile options or the vendor contract change: stored page
 // bundles compiled with another key are recompiled on the next view.
 const COMPILER_REV = 1;
-function lucideVersion() {
-  for (const d of resolveDirs())
-    try {
-      return (
-        createRequire(`${d}/`)("lucide-react/package.json") as {
-          version: string;
-        }
-      ).version;
-    } catch {
-      // next folder
+// Version of the lucide-react install esbuild bundles from `dirs`. Plain
+// file walk (node_modules lookup, like esbuild): `require` is rewritten by the
+// Next bundler, so it gave "?" in the web server and a real version in the
+// worker, and both kept overwriting each other's stored bundles.
+export function lucideVersion(dirs = resolveDirs()) {
+  for (let d of dirs)
+    for (;;) {
+      try {
+        const pkg = JSON.parse(
+          readFileSync(
+            join(d, "node_modules/lucide-react/package.json"),
+            "utf8",
+          ),
+        ) as { version?: string };
+        if (pkg.version) return pkg.version;
+      } catch {
+        // parent folder
+      }
+      const up = dirname(d);
+      if (up === d) break;
+      d = up;
     }
-  return "?";
+  throw appError("pages.lucideMissing", "lucide-react not found from {dirs}", {
+    dirs: dirs.join(", "),
+  });
 }
 let compilerKey: string | undefined;
 // Identifies the compiler output format (esbuild, lucide-react, options).
@@ -90,6 +105,34 @@ export const getCompilerKey = () =>
   (compilerKey ??= `${COMPILER_REV}:esbuild@${esbuildVersion}:lucide@${lucideVersion()}`);
 
 type Chain = { chain: string[] };
+
+// Builds with a time limit. On timeout the build is cancelled and disposed
+// (Promise.race alone leaves esbuild working, so timed-out saves piled up CPU).
+async function buildWithTimeout(
+  options: BuildOptions & { write: false },
+  timeoutMs: number,
+) {
+  const ctx = await context(options);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void ctx.cancel();
+  }, timeoutMs);
+  try {
+    const r = await ctx.rebuild();
+    if (timedOut) throw timeoutError(timeoutMs);
+    return r as typeof r & { outputFiles: NonNullable<typeof r.outputFiles> };
+  } catch (e) {
+    throw timedOut ? timeoutError(timeoutMs) : e;
+  } finally {
+    clearTimeout(timer);
+    void ctx.dispose();
+  }
+}
+const timeoutError = (max: number) =>
+  appError("pages.compileTimeout", "compilation too long (max {max} ms)", {
+    max,
+  });
 
 // Resolves `spec` relative to `from` in the package map.
 function resolveRelative(
@@ -277,11 +320,10 @@ export async function compileComponent(
     return {
       errors: [{ text: `source too large (max ${MAX_SOURCE} bytes)` }],
     };
-  let timer: NodeJS.Timeout | undefined;
   const deps = new Map<string, ComponentDep & { source: string }>();
   try {
-    const r = await Promise.race([
-      build({
+    const r = await buildWithTimeout(
+      {
         stdin: {
           contents: source,
           loader: "tsx",
@@ -307,21 +349,9 @@ export async function compileComponent(
             source,
           ),
         ],
-      }),
-      new Promise<never>((_, rej) => {
-        timer = setTimeout(
-          () =>
-            rej(
-              appError(
-                "pages.compileTimeout",
-                "compilation too long (max {max} ms)",
-                { max: TIMEOUT_MS },
-              ),
-            ),
-          TIMEOUT_MS,
-        );
-      }),
-    ]);
+      },
+      TIMEOUT_MS,
+    );
     const bundle = r.outputFiles[0]!.text;
     if (Buffer.byteLength(bundle) > MAX_BUNDLE)
       return {
@@ -350,8 +380,6 @@ export async function compileComponent(
         ? errs.map(toError)
         : [{ text: (e as Error).message }],
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -369,7 +397,10 @@ export function packageKey(
   entry: string,
   dirs: string[],
 ) {
-  const h = createHash("sha256").update(JSON.stringify([entry, dirs]));
+  // Compiler key included so the in-memory cache agrees with stored bundles.
+  const h = createHash("sha256").update(
+    JSON.stringify([getCompilerKey(), entry, dirs]),
+  );
   for (const p of Object.keys(files).sort())
     h.update(`\0${p}\0${files[p]!.length}\0${files[p]}`);
   return h.digest("hex");
@@ -447,10 +478,9 @@ async function compileUncached(
     };
   if (!(entry in files))
     return { errors: [{ file: entry, text: `entry not found: ${entry}` }] };
-  let timer: NodeJS.Timeout | undefined;
   try {
-    const r = await Promise.race([
-      build({
+    const r = await buildWithTimeout(
+      {
         entryPoints: [entry],
         outfile: "bundle.js",
         sourcemap: "external",
@@ -469,21 +499,9 @@ async function compileUncached(
         plugins: [
           plugin(undefined, new Map(), dirs, files),
         ],
-      }),
-      new Promise<never>((_, rej) => {
-        timer = setTimeout(
-          () =>
-            rej(
-              appError(
-                "pages.compileTimeout",
-                "compilation too long (max {max} ms)",
-                { max: timeoutMs },
-              ),
-            ),
-          timeoutMs,
-        );
-      }),
-    ]);
+      },
+      timeoutMs,
+    );
     const out = (ext: string) =>
       r.outputFiles.find((f) => f.path.endsWith(ext))!.text;
     const bundle = out(".js");
@@ -512,8 +530,6 @@ async function compileUncached(
         ? errs.map(toError)
         : [{ text: (e as Error).message }],
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

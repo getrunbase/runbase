@@ -75,6 +75,9 @@ export const pages = pgTable(
     bundle: text("bundle"),
     bundleMap: text("bundle_map"),
     bundleKey: text("bundle_key"),
+    // sha1 of entry + files, written with the sources: cheap "sources
+    // unchanged" check and bundle reuse (null on rows from before 0009).
+    sourcesHash: text("sources_hash"),
     // Compile errors when that compiler failed (bundle null): not retried.
     bundleErrors: jsonb("bundle_errors").$type<CompileFailure[]>(),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
@@ -146,6 +149,9 @@ export const pageVersions = pgTable(
     bundle: text("bundle"),
     bundleMap: text("bundle_map"),
     bundleKey: text("bundle_key"),
+    // sha1 of entry + files, written with the sources: cheap "sources
+    // unchanged" check and bundle reuse (null on rows from before 0009).
+    sourcesHash: text("sources_hash"),
     // Compile errors when that compiler failed (bundle null): not retried.
     bundleErrors: jsonb("bundle_errors").$type<CompileFailure[]>(),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
