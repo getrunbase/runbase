@@ -106,9 +106,12 @@ test("TSX package page: creation, file patch, errors, publication, restore", asy
     files: { "index.tsx": "export default () => <p>" },
   });
   assert.equal(brokenFiles.errors.length > 0, true);
-  const refused = await raw(ctx)("page.publish", { id: page.id });
-  assert.equal(refused.isError, true);
-  assert.match(refused.content[0]!.text, /Compilation failed/);
+  const refusedFiles = await raw(ctx)("page.publish", { id: page.id });
+  assert.equal(refusedFiles.isError, true);
+  assert.match(
+    refusedFiles.content[0]!.text,
+    /does not compile|Compilation failed/,
+  );
   await call("page.update", {
     id: page.id,
     review: false,

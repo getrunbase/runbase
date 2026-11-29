@@ -342,9 +342,14 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
           .compileErrors;
         if (compiled) errors = compiled;
         page = await getPage(id, true);
+        // Nothing recompiled (name/icon only): report the draft's status.
+        const formatted =
+          !changes && !compiled && page.hasDraft
+            ? (await pagesService.bundleStatus(page)).errors
+            : errors.map(formatCompileError);
         out = {
           page,
-          errors: errors.map(formatCompileError),
+          errors: formatted,
           warnings: lintPackage(page.files).map(formatLintWarning),
         };
       } catch (e) {
