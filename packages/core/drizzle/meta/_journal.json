@@ -71,6 +71,20 @@
       "when": 1795901698019,
       "tag": "0009_handover_descriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795942287442,
+      "tag": "0010_page_bundle_map",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795954858164,
+      "tag": "0011_page_sources_hash",
+      "breakpoints": true
     }
   ]
 }

@@ -98,6 +98,25 @@ test("TSX package page: creation, file patch, errors, publication, restore", asy
     (await call("page.get", { id: page.id, draft: true })).bundle.ok,
     true,
   );
+  // Full `files` replacement that does not compile: errors returned too,
+  // and publishing it is refused.
+  const brokenFiles = await call("page.update", {
+    id: page.id,
+    review: false,
+    files: { "index.tsx": "export default () => <p>" },
+  });
+  assert.equal(brokenFiles.errors.length > 0, true);
+  const refusedFiles = await raw(ctx)("page.publish", { id: page.id });
+  assert.equal(refusedFiles.isError, true);
+  assert.match(
+    refusedFiles.content[0]!.text,
+    /does not compile|Compilation failed/,
+  );
+  await call("page.update", {
+    id: page.id,
+    review: false,
+    files: { "index.tsx": tsx("v2") },
+  });
 
   // No renderer in tests: the render was not checked, publish needs force.
   const unverified = await raw(ctx)("page.publish", { id: page.id });

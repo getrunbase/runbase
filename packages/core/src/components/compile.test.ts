@@ -235,3 +235,50 @@ test("package: syntax and runtime errors mapped back to the original source", as
   const pos = originalPosition(r.map!, lines.length, lines.at(-1)!.length + 1);
   assert.deepEqual(pos && [pos.file, pos.line], ["lib/boom.ts", 3]);
 });
+
+test("originalPosition: a frame past the mapped range never gets a negative column", async () => {
+  const r = await compilePackage({ "index.tsx": "export default () => 1;\n" });
+  const pos = originalPosition(r.map!, 1, 1);
+  if (pos) {
+    assert.ok(pos.col >= 1, `col ${pos.col}`);
+    assert.ok(pos.line >= 1);
+  }
+});
+
+test("compiler key: real lucide version from any process folder", async () => {
+  const { getCompilerKey, lucideVersion } = await import("./compile");
+  const { createRequire } = await import("node:module");
+  const want = (
+    createRequire(import.meta.url)("lucide-react/package.json") as {
+      version: string;
+    }
+  ).version;
+  assert.equal(lucideVersion(), want);
+  // Web server: cwd = apps/web, no package folder (bundled by Next).
+  assert.equal(lucideVersion([`${process.cwd()}/../../apps/web`]), want);
+  assert.doesNotMatch(getCompilerKey(), /\?/);
+  assert.match(getCompilerKey(), new RegExp(`lucide@${want}$`));
+});
+
+test("compile timeout cancels the build", async () => {
+  const { compilePackage } = await import("./compile");
+  const files: Record<string, string> = { "index.tsx": "" };
+  for (let i = 0; i < 60; i++)
+    files[`f${i}.tsx`] =
+      `import * as L from "lucide-react";\nexport const C${i} = () => <L.Activity />;`;
+  files["index.tsx"] =
+    Array.from(
+      { length: 60 },
+      (_, i) => `import { C${i} } from "./f${i}";`,
+    ).join("\n") +
+    `\nexport default () => <>${Array.from({ length: 60 }, (_, i) => `<C${i} />`).join("")}</>;`;
+  const t = Date.now();
+  const r = await compilePackage(files, "index.tsx", { timeoutMs: 1 });
+  assert.ok(Date.now() - t < 2_000, "returns at the limit");
+  assert.match(r.errors[0]?.text ?? "", /compilation too long/);
+  // A normal compile right after is not slowed by a leftover build.
+  const ok = await compilePackage({
+    "index.tsx": "export default () => null;",
+  });
+  assert.deepEqual(ok.errors, []);
+});

@@ -1,4 +1,5 @@
 {
+  "pages.publishConflict": "Le brouillon change sans cesse : publiez à nouveau",
   "pages.compileFailed": "Échec de compilation en {file}:{line}:{col} : {text}",
   "pages.editNoMatch": "{path} : `old` doit correspondre exactement une fois",
   "pages.entryMissing": "Fichier d'entrée introuvable : {entry}",
@@ -9,6 +10,7 @@
   "pages.notFound": "Page introuvable : {id}",
   "sdk.rateLimited": "Trop d'appels SDK : {max} par seconde au maximum",
   "pages.compileTimeout": "compilation trop longue (max {max} ms)",
+  "pages.lucideMissing": "lucide-react introuvable depuis {dirs}",
   "pages.editOldAmbiguous": "edits[{index}] : `old` apparaît plusieurs fois",
   "pages.editOldNotFound": "edits[{index}] : `old` introuvable",
   "pages.sourceRequired": "source ou files requis",

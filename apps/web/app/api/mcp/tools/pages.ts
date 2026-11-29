@@ -4,10 +4,10 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "@getrunbase/core/tenant";
 import { appError, notFound } from "@getrunbase/core/errors";
 import {
-  compilePackage,
   formatCompileError,
   formatLintWarning,
   lintPackage,
+  type CompileError,
 } from "@getrunbase/core/components";
 import {
   render,
@@ -327,14 +327,29 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
       let id: string;
       try {
         id = await ref(given);
+        // The service compiles the draft on save: its errors, no recompile.
+        let errors: CompileError[] = [];
         if (changes)
-          await pageRow(pagesService.patchFiles(ctx, id, changes), given);
-        await pageRow(pagesService.update(ctx, id, patch), given);
+          ({ compileErrors: errors } = await pageRow(
+            pagesService.patchFiles(ctx, id, changes),
+            given,
+          ));
+        const updated = await pageRow(
+          pagesService.update(ctx, id, patch),
+          given,
+        );
+        const compiled = (updated as { compileErrors?: CompileError[] })
+          .compileErrors;
+        if (compiled) errors = compiled;
         page = await getPage(id, true);
-        const { errors } = await compilePackage(page.files, page.entry);
+        // Nothing recompiled (name/icon only): report the draft's status.
+        const formatted =
+          !changes && !compiled && page.hasDraft
+            ? (await pagesService.bundleStatus(page)).errors
+            : errors.map(formatCompileError);
         out = {
           page,
-          errors: errors.map(formatCompileError),
+          errors: formatted,
           warnings: lintPackage(page.files).map(formatLintWarning),
         };
       } catch (e) {
