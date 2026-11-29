@@ -14,6 +14,10 @@ export async function register() {
     await track("web.started");
     const { startMetrics } = await import("@getrunbase/core/telemetry");
     startMetrics("runbase-web", { routes: true });
+    // Page compiler warm-up (esbuild service, lucide table), not awaited.
+    void import("@getrunbase/core/components")
+      .then((m) => m.warmCompiler())
+      .catch(() => {});
   }
 }
 

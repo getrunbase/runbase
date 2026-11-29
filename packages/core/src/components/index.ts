@@ -20,6 +20,7 @@ export {
   compilePackage,
   formatCompileError,
   stripInternalPaths,
+  warmCompiler,
   MAX_BUNDLE,
   MAX_SOURCE,
   type ComponentDep,

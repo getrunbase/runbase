@@ -64,3 +64,30 @@ test("unknown icon name is a compile error", async () => {
   );
   assert.match(r.errors[0]!.text, /NotAnIcon/);
 });
+
+test("unknown icon error names lucide-react, not the virtual shim", async () => {
+  const r = await compilePackage({
+    "index.tsx": `import { DefinitelyNotAnIcon } from "lucide-react";
+export default () => <DefinitelyNotAnIcon />;`,
+  });
+  assert.equal(r.bundle, undefined);
+  const e = r.errors[0]!;
+  assert.match(e.text, /"lucide-react"/);
+  assert.doesNotMatch(e.text + (e.file ?? ""), /lucide:/);
+});
+
+test("compilePackage caches identical packages", async () => {
+  const files = {
+    "index.tsx": `import { Users } from "lucide-react";
+export default () => <Users data-cache-test="1" />;`,
+  };
+  const a = await compilePackage(files);
+  const b = await compilePackage({ ...files });
+  assert.ok(a.bundle);
+  assert.equal(b, a);
+  const c = await compilePackage({
+    "index.tsx": files["index.tsx"].replace('"1"', '"2"'),
+  });
+  assert.notEqual(c, a);
+  assert.match(c.bundle!, /data-cache-test/);
+});

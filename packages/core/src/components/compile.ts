@@ -10,10 +10,12 @@
 // `../lib/y`, optional .ts/.tsx extension, folder `index.tsx`) resolved
 // from the `files` map (no FS), per-package caps and external sourcemap
 // to map compile and runtime errors back to file:line:column.
+import { createHash } from "node:crypto";
 import { SourceMap } from "node:module";
 import { posix } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { appError } from "../errors/app-error";
+import { logger } from "../logger";
 import { lucideImports, lucideShim, lucideTable } from "./lucide";
 
 export const MAX_SOURCE = 100_000;
@@ -218,11 +220,14 @@ function plugin(
 // not act on: keep the package-relative part only.
 const NODE_MODULES =
   /(?:[^\s"'`()]*[\\/])?node_modules[\\/](?:\.pnpm[\\/][^\\/\s]+[\\/]node_modules[\\/])?/g;
-export const stripInternalPaths = (s: string) => s.replace(NODE_MODULES, "");
+// Virtual lucide shim paths ("lucide:pkg:index.tsx") read as lucide-react.
+const LUCIDE_PATH = /lucide:[^"\s]+/g;
+export const stripInternalPaths = (s: string) =>
+  s.replace(LUCIDE_PATH, "lucide-react").replace(NODE_MODULES, "");
 
 const toError = (m: Message): CompileError => ({
   ...(m.location?.file
-    ? { file: stripInternalPaths(m.location.file.replace(/^pkg:/, "")) }
+    ? { file: stripInternalPaths(m.location.file).replace(/^pkg:/, "") }
     : {}),
   line: m.location?.line,
   col: m.location?.column,
@@ -325,12 +330,75 @@ export type PackageResult =
   | { bundle: string; map: string; errors: [] }
   | { bundle?: undefined; map?: undefined; errors: CompileError[] };
 
+// In-memory LRU of successful compiles, keyed by a hash of entry + files +
+// resolve dirs: the iframe route recompiles the same package on every view.
+const CACHE_MAX = 32;
+const cache = new Map<string, PackageResult>();
+
+export function packageKey(
+  files: Record<string, string>,
+  entry: string,
+  dirs: string[],
+) {
+  const h = createHash("sha256").update(JSON.stringify([entry, dirs]));
+  for (const p of Object.keys(files).sort())
+    h.update(`\0${p}\0${files[p]!.length}\0${files[p]}`);
+  return h.digest("hex");
+}
+
+export const clearPackageCache = () => cache.clear();
+
 // Compiles a package (path -> source map) from `entry`. `map` = v3 sourcemap
 // of the bundle (sources = package paths), see originalPosition.
 export async function compilePackage(
   files: Record<string, string>,
   entry = "index.tsx",
   opts: { dirs?: string[] } = {},
+): Promise<PackageResult> {
+  const dirs = opts.dirs ?? resolveDirs();
+  const key = packageKey(files, entry, dirs);
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key); // refresh LRU order
+    cache.set(key, hit);
+    return hit;
+  }
+  const start = performance.now();
+  const r = await compileUncached(files, entry, dirs);
+  const ms = Math.round(performance.now() - start);
+  logger.info(
+    {
+      compileMs: ms,
+      files: Object.keys(files).length,
+      bundleBytes: r.bundle?.length,
+      errors: r.errors.length,
+    },
+    "page compiled",
+  );
+  if (r.bundle) {
+    cache.set(key, r);
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+  }
+  return r;
+}
+
+// Startup warm-up: spawns the esbuild service and parses the lucide barrel
+// so the first real page view does not pay for it.
+export async function warmCompiler() {
+  await compileUncached(
+    {
+      "index.tsx":
+        'import { Check } from "lucide-react";\nexport default () => <Check />;',
+    },
+    "index.tsx",
+    resolveDirs(),
+  );
+}
+
+async function compileUncached(
+  files: Record<string, string>,
+  entry: string,
+  dirs: string[],
 ): Promise<PackageResult> {
   const paths = Object.keys(files);
   if (paths.length > MAX_PACKAGE_FILES)
@@ -361,7 +429,7 @@ export async function compilePackage(
         legalComments: "none",
         logLevel: "silent",
         plugins: [
-          plugin(undefined, new Map(), opts.dirs ?? resolveDirs(), files),
+          plugin(undefined, new Map(), dirs, files),
         ],
       }),
       new Promise<never>((_, rej) => {
