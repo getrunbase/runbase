@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.4](https://github.com/getrunbase/runbase/compare/v0.4.3...v0.4.4) (2026-11-29)
+
+
+### Features
+
+* **connectors:** add Pipedrive connector ([#145](https://github.com/getrunbase/runbase/issues/145)) ([24a0476](https://github.com/getrunbase/runbase/commit/24a0476d29635ab9ad45c450c5f6872354db32e7))
+* **docs:** gen:docs adds missing French entries to fill in ([#178](https://github.com/getrunbase/runbase/issues/178)) ([206bd46](https://github.com/getrunbase/runbase/commit/206bd466bdf9fbbd0e18f569d68f449d0613964f))
+* enforce agent standards (notes, lint, test gate, workflow guide, page checks, dependency map) ([#143](https://github.com/getrunbase/runbase/issues/143)) ([fa06e2a](https://github.com/getrunbase/runbase/commit/fa06e2a806206b82c0141f0af24eb43206614b07))
+* enforce handover docs, flag soft function errors, add webhook test mode ([#144](https://github.com/getrunbase/runbase/issues/144)) ([00b2b2c](https://github.com/getrunbase/runbase/commit/00b2b2c8a0d1f8da20655ec940dff82652d1f555))
+* **web:** let interfaces open external links in a new tab ([#135](https://github.com/getrunbase/runbase/issues/135)) ([0dd7134](https://github.com/getrunbase/runbase/commit/0dd713402c94262437b0faf55c38de72f4f7148f))
+
+
+### Bug Fixes
+
+* **core:** store compiled page bundles instead of compiling on every view ([#173](https://github.com/getrunbase/runbase/issues/173)) ([dbfee9a](https://github.com/getrunbase/runbase/commit/dbfee9a0a104860abf09622a0cb30e69560a9b0f))
+* **web:** drop host padding around interface pages ([#134](https://github.com/getrunbase/runbase/issues/134)) ([819ddf1](https://github.com/getrunbase/runbase/commit/819ddf16d6e9b0cbd21b041ea5ad7d83be56e670))
+* **web:** stop table loading from blocking navigation after a record create ([#169](https://github.com/getrunbase/runbase/issues/169)) ([0aab95a](https://github.com/getrunbase/runbase/commit/0aab95a4406a2bbdbfda0553917db47f3359cafc))
+
+
+### Performance Improvements
+
+* **core:** resolve lucide-react icons per file in the page compiler ([#172](https://github.com/getrunbase/runbase/issues/172)) ([473c514](https://github.com/getrunbase/runbase/commit/473c514107935cd07f42aa856249b3abf745014e))
+* **web:** serve page bundles from immutable versioned URLs ([#174](https://github.com/getrunbase/runbase/issues/174)) ([0de97c1](https://github.com/getrunbase/runbase/commit/0de97c190a4d5870bfbefc9b6e6a7dde9fdb4690))
+
 ## [0.4.3](https://github.com/getrunbase/runbase/compare/v0.4.2...v0.4.3) (2026-11-28)
 
 
