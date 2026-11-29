@@ -43,14 +43,18 @@ Data-bound blocks, built on the SDK and @ui. Each one handles its own loading, e
 - \`useQuery({object, filter?, sort?, q?, limit?, after?, groupBy?, aggregate?, enabled?})\` returns \`{data, total, loading, error, reload, hasMore, fetchMore}\`.
   - \`limit\`: 50 by default, 1000 max. \`after\`: keyset pagination. \`enabled: false\`: no request.
   - KPIs and charts: \`groupBy\` and \`aggregate: [{op: "count"|"sum"|"avg"|"min"|"max", field?, as}]\`, never by loading every row.
+  - With \`groupBy\`/\`aggregate\`, \`data\` holds flat rows, one per group: \`{<groupBy field>: value, <as>: number}\` (no \`id\`, no \`data\`), e.g. \`[{stage: "won", count: 12, amount: 40000}]\`. \`total\` is then the number of groups, not the number of records: read the record count from a \`count\` aggregate.
   - Filter: \`{field, op, value}\`, \`{all: [...]}\` or \`{any: [...]}\`. Operators: eq, neq, in, contains, starts_with, gt, gte, lt, lte, between, before, after, within, older_than, is_empty, is_not_empty.
-- \`useRecord(id, {include?})\`, \`useTimeline(recordId)\`, \`useObject(id)\` (fields, labels, options), \`useUser()\`.
+- Every record (useQuery, useInfiniteQuery, useRecord, mutation results) has one shape: \`{id, objectId, data}\`, fields under \`data\`. Type it: \`useQuery<Deal>(...)\` returns \`Row<Deal>[]\`, \`useRecord<Deal>(id)\` a \`Row<Deal>\`. Never \`any\` around SDK results, never \`r.data ?? r\`.
+- \`useRecord(id, {include?})\` returns \`{data, loading, error}\` with \`data\` a \`Row\` (\`{id, objectId, data}\`); \`data\` is empty (null or undefined) while loading, when not found, or when \`id\` is null or undefined (no request then): check \`if (!data)\` before reading \`data.data\`.
+- \`useObject(id)\` returns \`{data, loading, error}\` with \`data\` = \`{id, name, fields: [{key, label, type, options?: [{value, label}]}]}\`; null id: no request.
+- \`useTimeline(recordId)\`, \`useUser()\`.
 - \`useMutation(object)\` returns \`{create, update, remove, pending}\`; optimistic by default, rolled back with an error toast if the server refuses.
 - Reads reload on their own when data changes (other users, workflows, mutations).
-- \`toast(text, kind)\`, \`navigate({page, recordId?})\`, \`useParam(key, fallback)\` (state in the URL), \`startWorkflow(id, {recordId?})\`, \`format.date/currency/number/percent/relative\`.
+- \`toast(text, kind)\`, \`navigate({page, recordId?})\`, \`openUrl(url)\` (external https link in a new tab after a confirm, from a click only; \`<a target="_blank">\` does the same), \`useParam(key, fallback)\` (state in the URL), \`startWorkflow(id, {recordId?})\`, \`format.date/currency/number/percent/relative\`.
 
 ## Design rules (strict)
-- **Spacing**: 4/8 px grid only. Page \`p-4 md:p-6\`, sections \`gap-6\`, inside a card \`gap-4\`, inline \`gap-2\`. No arbitrary values (\`p-[13px]\`).
+- **Spacing**: 4/8 px grid only. Page \`p-4 md:p-6\` (the host adds no padding around the page: set it on the root element), sections \`gap-6\`, inside a card \`gap-4\`, inline \`gap-2\`. No arbitrary values (\`p-[13px]\`).
 - **Width**: page content in \`mx-auto max-w-7xl\`. Grids: \`grid gap-4 sm:grid-cols-2 lg:grid-cols-4\` for KPIs, \`lg:grid-cols-3\` for charts.
 - **Hierarchy**: exactly one \`h1\` per page (\`text-xl font-semibold tracking-tight\`) with a one-line \`text-sm text-muted-foreground\` subtitle. Card titles \`text-base\`. Labels \`text-xs font-medium text-muted-foreground\`. Three text levels at most.
 - **Colors**: semantic tokens only (bg-background, bg-card, bg-muted, text-foreground, text-muted-foreground, border, primary, destructive, chart-1 to chart-5). Never \`#hex\`, \`rgb()\` or palette classes (\`bg-blue-500\`). No custom colors, fonts, radii or shadows: the look is fixed by the platform.

@@ -54,7 +54,21 @@ export const humanApprove = defineBlock({
     message: z.string().default(""),
     timeout: durationSchema.optional(),
   }),
-  outputSchema: z.object({ message: z.string() }),
+  // Output of the decided step (runs.decide); while waiting, only `message`.
+  outputSchema: z.object({
+    message: z.string(),
+    approved: z.boolean().optional(),
+    by: z
+      .object({
+        userId: z.string().optional(),
+        apiKeyId: z.string().optional(),
+        scopes: z.array(z.string()),
+        label: z.string().optional(),
+      })
+      .optional(),
+    decidedAt: z.string().optional(),
+    comment: z.string().optional(),
+  }),
   branches: ["approved", "rejected", "expired"],
   run: async ({ message, timeout }) => ({
     branch: "",
@@ -82,7 +96,8 @@ type LoopState = {
 export const loop = defineBlock({
   type: "loop",
   label: "Loop",
-  description: "Repeats a sequence of steps for each item of a list.",
+  description:
+    'Repeats the steps of `do` for each item of `items`. Inside `do`: {{item}} (current item, e.g. {{item.id}} or {{item.data.email}} for a record), {{index}} (0-based) and {{steps.<id>.output}} of the iteration. Dedupe example: items "{{steps.dupes.output.records}}", do [{ id: "merge", type: "record.merge", input: { keep: "{{record.id}}", merge: ["{{item.id}}"] } }]. After the loop: {{steps.<loop id>.output.results}}.',
   sideEffect: true,
   inputSchema: z.object({
     items: z.array(z.unknown()),
@@ -102,9 +117,19 @@ export const loop = defineBlock({
   }),
   branches: ["done"],
   raw: ["do"],
+  // Dry run: no iteration, but an output of the right shape so the steps
+  // after the loop can read `results`.
+  simulate: () => ({
+    branch: "done",
+    output: { results: [], iterations: [], truncated: false },
+  }),
   run: async ({ items, limit, include, do: steps }, ctx) => {
     const engine = ctx.engine;
-    if (!engine) throw appError("blocks.loopContextRequired", "loop: run context required");
+    if (!engine)
+      throw appError(
+        "blocks.loopContextRequired",
+        "loop: run context required",
+      );
     const run = ctx.scope ?? {};
     const runSteps = (run.steps ?? {}) as Record<string, unknown>;
     const state: LoopState = ((await ctx.checkpoint?.load()) as

@@ -27,14 +27,16 @@ Cancels all unfinished runs of a workflow and/or a status (at least one filter).
 
 ## runs.decide
 
-Approves or rejects a paused run (human.approve): it resumes on the approved or rejected branch. not_found error (unknown run) or not_waiting (run or path not waiting, with the reason).
+Approves or rejects a paused run (human.approve): it resumes on the approved or rejected branch. Returns \{ runId, branch, status \}; the step output carries \{ message, approved, by, decidedAt, comment? \} (`by` includes decidedBy when given). not_found error (unknown run) or not_waiting (run or path not waiting, with the reason).
 
-| Name        | Type    | Required | Description                                      |
-| ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Run id                                           |
-| `approved`  | boolean | yes      |                                                  |
-| `path`      | string  | no       | Waiting path to decide (default: the first)      |
-| `workspace` | string  | no       | Workspace id or name (default: active workspace) |
+| Name        | Type    | Required | Description                                                                                       |
+| ----------- | ------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `id`        | string  | yes      | Run id                                                                                            |
+| `approved`  | boolean | yes      |                                                                                                   |
+| `path`      | string  | no       | Waiting path to decide (default: the first)                                                       |
+| `comment`   | string  | no       | Reason for the decision, stored in the step output                                                |
+| `decidedBy` | string  | no       | Who decided (e.g. the user's name when an agent relays their answer), stored in the output's `by` |
+| `workspace` | string  | no       | Workspace id or name (default: active workspace)                                                  |
 
 ## runs.get
 
@@ -99,11 +101,11 @@ Retries a finished run (succeeded, failed or cancelled) from a step: that step a
 
 ## runs.start
 
-Starts a run of a workflow's current version, on an optional record, with an optional event payload (`event`, read by \{\{event.…\}\} as if the event had triggered the run). Refused if a run of the same workflow is already active on that record. `test: true`: test run, deleted by workspace.purge_test.
+Starts a run of a workflow's current version, on an optional record, with an optional event payload (`event`, read by \{\{event.…\}\} as if the event had triggered the run). Refused if a run of the same workflow is already active on that record. Refused for a trigger.webhook workflow on an object given an `event` without `recordId` (the mapping would be skipped): use webhooks.test instead. `test: true`: test run, deleted by workspace.purge_test.
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |
-| `id`        | string  | yes      | Workflow id                                      |
+| `id`        | string  | yes      | Workflow id or name                              |
 | `recordId`  | string  | no       |                                                  |
 | `event`     | any     | no       |                                                  |
 | `test`      | boolean | no       | Test data: deleted by workspace.purge_test       |
@@ -111,7 +113,7 @@ Starts a run of a workflow's current version, on an optional record, with an opt
 
 ## runs.waiting
 
-Lists runs paused on a human.approve block, waiting for a decision.
+Lists runs paused on a human.approve block, waiting for a decision: compact [\{ runId, workflowId, recordId, message, since \}]. Decide with runs.decide; details with runs.get.
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
