@@ -531,6 +531,10 @@
     "en": "Disconnects an OAuth account (id from connections.list) and revokes it at the provider. Workflows using it fail until it is reconnected.",
     "fr": "Déconnecte un compte OAuth (id issu de connections.list) et révoque son accès chez le fournisseur. Les workflows qui l'utilisent échouent jusqu'à sa reconnexion."
   },
+  "mcp.connections.delete.id": {
+    "en": "Webhook id or name",
+    "fr": "Identifiant ou nom du webhook"
+  },
   "mcp.connections.delete.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Id ou nom du workspace (par défaut : workspace actif)"
@@ -552,8 +556,8 @@
     "fr": "Id ou nom du workspace (par défaut : workspace actif)"
   },
   "mcp.databases.create": {
-    "en": "Creates a database. Put objects in it with objects.create (database field).",
-    "fr": "Crée une base de données. Placez-y des objets avec objects.create (champ database)."
+    "en": "Creates a database. Put objects in it with objects.create (database field). slug is optional: derived from name (snake_case) when omitted.",
+    "fr": "Crée une base de données. Ajoutez-y des objets avec objects.create (champ database). slug est facultatif : dérivé du nom (snake_case) s'il est omis."
   },
   "mcp.databases.create.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -616,8 +620,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.errors.list": {
-    "en": "Lists the workspace errors (ingest, workflow, function = function call from a page, mcp = failing MCP tool, component = code component failing in a user's browser; payload {page, block}), most recent first. Filters: source, status, run, workflow, record, period (from/to ISO). Returns { items, hasMore, nextCursor }: pass nextCursor back as cursor for the next page.",
-    "fr": "Liste les erreurs de l'espace de travail (ingest, workflow, function = appel de fonction depuis une page, mcp = outil MCP en échec, component = composant de code en échec dans le navigateur d'un utilisateur ; payload {page, block}), de la plus récente à la plus ancienne. Filtres : source, statut, exécution, workflow, enregistrement, période (from/to ISO). Renvoie { items, hasMore, nextCursor } : repassez nextCursor comme cursor pour obtenir la page suivante."
+    "en": "Lists the workspace errors (ingest, workflow, function = function call from a page, mcp = failing MCP tool, component = code component failing in a user's browser; payload {page, block}), most recent first. Without `source`, mcp errors (your own failed tool calls) are left out. No stack: read it with errors.get. Filters: source, status, run, workflow, record, period (from/to ISO). Returns { items, hasMore, nextCursor }: pass nextCursor back as cursor for the next page.",
+    "fr": "Liste les erreurs de l'espace de travail (ingest, workflow, function = appel de fonction depuis une page, mcp = outil MCP en échec, component = composant de code en échec dans le navigateur d'un utilisateur ; payload {page, block}), de la plus récente à la plus ancienne. Sans `source`, les erreurs mcp (vos propres appels d'outils en échec) sont exclues. Pas de pile d'appels : lisez-la avec errors.get. Filtres : source, status, run, workflow, record, période (from/to ISO). Renvoie { items, hasMore, nextCursor } : repassez nextCursor comme cursor pour la page suivante."
   },
   "mcp.errors.list.group": {
     "en": "One item per fingerprint (same normalized message): the latest, with count and lastAt",
@@ -664,8 +668,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.events.list": {
-    "en": "Workspace events. With only `recordId`: chronological timeline of that record (array). Otherwise filters `type`, `recordId`, `from`/`to` (ISO, event date), newest to oldest, paginated: returns { items, hasMore, nextCursor }; next page with `cursor` = nextCursor.",
-    "fr": "Événements de l'espace de travail. Avec seulement `recordId` : chronologie de cet enregistrement (tableau). Sinon, filtres `type`, `recordId`, `from`/`to` (ISO, date de l'événement), du plus récent au plus ancien, paginés : renvoie { items, hasMore, nextCursor } ; page suivante avec `cursor` = nextCursor."
+    "en": "Workspace events, always { items, hasMore, nextCursor }. With only `recordId`: chronological timeline of that record (single page). Otherwise filters `type`, `recordId`, `from`/`to` (ISO, event date), newest to oldest, paginated; next page with `cursor` = nextCursor.",
+    "fr": "Événements de l'espace de travail, toujours { items, hasMore, nextCursor }. Avec seulement `recordId` : chronologie de cet enregistrement (une seule page). Sinon filtres `type`, `recordId`, `from`/`to` (ISO, date de l'événement), du plus récent au plus ancien, paginés ; page suivante avec `cursor` = nextCursor."
   },
   "mcp.events.list.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -744,8 +748,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.functions.create": {
-    "en": "Creates a TypeScript function (admin scope), refused if the name exists. Then usable as block fn.<name>. Code: `export default async (input, { records, events, secrets, test }) => output`. Failure convention in a workflow (fn.* step): return `{ ok: false, error: \"message\" }` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start { test: true }, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, {filter, limit})` (object = slug or uuid), `records.upsert({objectId: slug or uuid, data, match})` (returns {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list({type, recordId, from, to, cursor, limit})`; 'write': + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains`: hostnames or `'*'` = whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML: `parseHTML(html)` returns `{ document }` (linkedom: querySelectorAll, textContent, getAttribute) and `new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: { timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) }. console.* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.",
-    "fr": "Crée une fonction TypeScript (périmètre admin), refusé si le nom existe déjà. Elle est ensuite utilisable comme bloc fn.<name>. Code : `export default async (input, { records, events, secrets, test }) => output`. Convention d'échec dans un workflow (étape fn.*) : renvoyez `{ ok: false, error: \"message\" }` ou levez une exception : l'étape échoue, est relancée selon sa politique de nouvelles tentatives, puis l'exécution échoue et l'erreur apparaît dans errors.list. `test` : true dans une exécution de test (runs.start { test: true }, ou une exécution qui en hérite) ; les enregistrements et événements écrits par la fonction dans une exécution de test sont automatiquement marqués comme test. Secrets déclarés : clé de contexte `secrets` (et input.secrets si l'entrée n'a pas déjà ce champ). SDK records (permissions.records 'read' : get, search ; 'write' : + upsert, update, transact, delete, merge) : `await records.get(id)`, `records.search(object, {filter, limit})` (object = slug ou uuid), `records.upsert({objectId: slug or uuid, data, match})` (renvoie {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (corbeille), `records.merge(keepId, [ids])` ; aussi disponible en global `records`. SDK events (permissions.events 'read' : `events.list({type, recordId, from, to, cursor, limit})` ; 'write' : + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains` : noms d'hôtes ou `'*'` = tout l'internet public (périmètre admin) ; les IP privées, de bouclage, link-local et de métadonnées cloud (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) sont bloquées après résolution DNS et lors des redirections. HTML : `parseHTML(html)` renvoie `{ document }` (linkedom : querySelectorAll, textContent, getAttribute) et `new DOMParser().parseFromString(html, 'text/html')`, en globals et via `ctx.parseHTML` ; pas de rendu navigateur, pas d'import npm. `limits` : { timeoutMs 1000-120000 (30000 par défaut), memoryMb 32-512 (128 par défaut) }. console.* = journaux (64 Ko maximum), visibles dans functions.test, functions.logs et runs.get."
+    "en": "Creates a TypeScript function (admin scope), refused if the name exists. Then usable as block fn.<name>. Code: `export default async (input, { records, events, secrets, test }) => output`. Failure convention in a workflow (fn.* step): return `{ ok: false, error: \"message\" }` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start { test: true }, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, {filter, limit, sort, after})` (object = slug or uuid; filter `{all: [{field, op, value}]}` or `{any: [...]}`, field = field key; returns `{ records: [{ id, data, ... }], hasMore, total, next }`, read values in `records[i].data`), `records.upsert({objectId: slug or uuid, data, match})` (returns {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list({type, recordId, from, to, cursor, limit})`; 'write': + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains`: hostnames or `'*'` = whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML: `parseHTML(html)` returns `{ document }` (linkedom: querySelectorAll, textContent, getAttribute) and `new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: { timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) }. console.* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.",
+    "fr": "Crée une fonction TypeScript (périmètre admin), refusé si le nom existe. Utilisable ensuite comme bloc fn.<name>. Code : `export default async (input, { records, events, secrets, test }) => output`. Convention d'échec dans un workflow (étape fn.*) : renvoyer `{ ok: false, error: \"message\" }` ou lever une exception : l'étape échoue, est relancée selon sa politique de relance, puis l'exécution échoue et l'erreur apparaît dans errors.list. `test` : true dans une exécution de test (runs.start { test: true }, ou une exécution qui en hérite) ; les enregistrements et événements écrits par la fonction dans une exécution de test sont automatiquement marqués test. Secrets déclarés : clé de contexte `secrets` (et input.secrets si l'entrée n'a pas déjà ce champ). SDK records (permissions.records 'read' : get, search ; 'write' : + upsert, update, transact, delete, merge) : `await records.get(id)`, `records.search(object, {filter, limit, sort, after})` (object = slug ou uuid ; filtre `{all: [{field, op, value}]}` ou `{any: [...]}`, field = clé de champ ; renvoie `{ records: [{ id, data, ... }], hasMore, total, next }`, valeurs à lire dans `records[i].data`), `records.upsert({objectId: slug or uuid, data, match})` (renvoie {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (corbeille), `records.merge(keepId, [ids])` ; aussi disponible en global `records`. SDK events (permissions.events 'read' : `events.list({type, recordId, from, to, cursor, limit})` ; 'write' : + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains` : noms d'hôte ou `'*'` = tout l'internet public (périmètre admin) ; les IP privées, de bouclage, link-local et de métadonnées cloud (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) sont bloquées après résolution DNS et lors des redirections. HTML : `parseHTML(html)` renvoie `{ document }` (linkedom : querySelectorAll, textContent, getAttribute) et `new DOMParser().parseFromString(html, 'text/html')`, en global et via `ctx.parseHTML` ; pas de rendu navigateur, pas d'import npm. `limits` : { timeoutMs 1000-120000 (30000 par défaut), memoryMb 32-512 (128 par défaut) }. console.* = journaux (64 Ko max), visibles dans functions.test, functions.logs et runs.get."
   },
   "mcp.functions.create.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -756,8 +760,8 @@
     "fr": "Supprime une fonction et toutes ses versions (périmètre admin). Irréversible : confirm: true requis. Les workflows qui l'utilisent (fn.<name>) échoueront."
   },
   "mcp.functions.delete.name": {
-    "en": "Function name",
-    "fr": "Nom de la fonction"
+    "en": "Function name (kebab-case, e.g. score-lead)",
+    "fr": "Nom de la fonction (kebab-case, par exemple score-lead)"
   },
   "mcp.functions.delete.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -768,8 +772,8 @@
     "fr": "Lit une fonction par son nom : dernière version, ou une version précise si `version` est fourni."
   },
   "mcp.functions.get.name": {
-    "en": "Function name",
-    "fr": "Nom de la fonction"
+    "en": "Function name (kebab-case, e.g. score-lead)",
+    "fr": "Nom de la fonction (kebab-case, par exemple score-lead)"
   },
   "mcp.functions.get.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -788,8 +792,8 @@
     "fr": "Journaux des exécutions de fonctions (workflow, page, test), du plus récent au plus ancien : journaux console, erreur, durée, exécution et étape d'origine. Filtres : name, runId, source, errorsOnly. Renvoie { items, hasMore, nextCursor }."
   },
   "mcp.functions.logs.name": {
-    "en": "Function name",
-    "fr": "Nom de la fonction"
+    "en": "Function name (kebab-case, e.g. score-lead)",
+    "fr": "Nom de la fonction (kebab-case, par exemple score-lead)"
   },
   "mcp.functions.logs.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -800,36 +804,36 @@
     "fr": "Restaure une version précédente (crée une nouvelle version avec son contenu)."
   },
   "mcp.functions.restore.name": {
-    "en": "Function name",
-    "fr": "Nom de la fonction"
+    "en": "Function name (kebab-case, e.g. score-lead)",
+    "fr": "Nom de la fonction (kebab-case, par exemple score-lead)"
   },
   "mcp.functions.restore.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.functions.save": {
-    "en": "Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Code: `export default async (input, { records, events, secrets, test }) => output`. Failure convention in a workflow (fn.* step): return `{ ok: false, error: \"message\" }` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start { test: true }, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, {filter, limit})` (object = slug or uuid), `records.upsert({objectId: slug or uuid, data, match})` (returns {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list({type, recordId, from, to, cursor, limit})`; 'write': + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains`: hostnames or `'*'` = whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML: `parseHTML(html)` returns `{ document }` (linkedom: querySelectorAll, textContent, getAttribute) and `new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: { timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) }. console.* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.",
-    "fr": "Crée une fonction TypeScript ou, si le nom existe, en crée une nouvelle version (périmètre admin). Permissions : domaines réseau, secrets, records, events. Code : `export default async (input, { records, events, secrets, test }) => output`. Convention d'échec dans un workflow (étape fn.*) : renvoyez `{ ok: false, error: \"message\" }` ou levez une exception : l'étape échoue, est relancée selon sa politique de nouvelles tentatives, puis l'exécution échoue et l'erreur apparaît dans errors.list. `test` : true dans une exécution de test (runs.start { test: true }, ou une exécution qui en hérite) ; les enregistrements et événements écrits par la fonction dans une exécution de test sont automatiquement marqués comme test. Secrets déclarés : clé de contexte `secrets` (et input.secrets si l'entrée n'a pas déjà ce champ). SDK records (permissions.records 'read' : get, search ; 'write' : + upsert, update, transact, delete, merge) : `await records.get(id)`, `records.search(object, {filter, limit})` (object = slug ou uuid), `records.upsert({objectId: slug or uuid, data, match})` (renvoie {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (corbeille), `records.merge(keepId, [ids])` ; aussi disponible en global `records`. SDK events (permissions.events 'read' : `events.list({type, recordId, from, to, cursor, limit})` ; 'write' : + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains` : noms d'hôtes ou `'*'` = tout l'internet public (périmètre admin) ; les IP privées, de bouclage, link-local et de métadonnées cloud (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) sont bloquées après résolution DNS et lors des redirections. HTML : `parseHTML(html)` renvoie `{ document }` (linkedom : querySelectorAll, textContent, getAttribute) et `new DOMParser().parseFromString(html, 'text/html')`, en globals et via `ctx.parseHTML` ; pas de rendu navigateur, pas d'import npm. `limits` : { timeoutMs 1000-120000 (30000 par défaut), memoryMb 32-512 (128 par défaut) }. console.* = journaux (64 Ko maximum), visibles dans functions.test, functions.logs et runs.get."
+    "en": "Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings ({ code, path, message, hint }) when the function breaks workspace standards: fix them and save again. Code: `export default async (input, { records, events, secrets, test }) => output`. Failure convention in a workflow (fn.* step): return `{ ok: false, error: \"message\" }` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start { test: true }, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, {filter, limit, sort, after})` (object = slug or uuid; filter `{all: [{field, op, value}]}` or `{any: [...]}`, field = field key; returns `{ records: [{ id, data, ... }], hasMore, total, next }`, read values in `records[i].data`), `records.upsert({objectId: slug or uuid, data, match})` (returns {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list({type, recordId, from, to, cursor, limit})`; 'write': + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains`: hostnames or `'*'` = whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML: `parseHTML(html)` returns `{ document }` (linkedom: querySelectorAll, textContent, getAttribute) and `new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: { timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) }. console.* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.",
+    "fr": "Crée une fonction TypeScript ou, si le nom existe, en crée une nouvelle version (périmètre admin). Permissions : domaines réseau, secrets, enregistrements, événements. Renvoie des avertissements `lint` ({ code, path, message, hint }) quand la fonction enfreint les standards de l'espace de travail : corrigez-les puis enregistrez de nouveau. Code : `export default async (input, { records, events, secrets, test }) => output`. Convention d'échec dans un workflow (étape fn.*) : renvoyer `{ ok: false, error: \"message\" }` ou lever une exception : l'étape échoue, est relancée selon sa politique de relance, puis l'exécution échoue et l'erreur apparaît dans errors.list. `test` : true dans une exécution de test (runs.start { test: true }, ou une exécution qui en hérite) ; les enregistrements et événements écrits par la fonction dans une exécution de test sont automatiquement marqués test. Secrets déclarés : clé de contexte `secrets` (et input.secrets si l'entrée n'a pas déjà ce champ). SDK records (permissions.records 'read' : get, search ; 'write' : + upsert, update, transact, delete, merge) : `await records.get(id)`, `records.search(object, {filter, limit, sort, after})` (object = slug ou uuid ; filtre `{all: [{field, op, value}]}` ou `{any: [...]}`, field = clé de champ ; renvoie `{ records: [{ id, data, ... }], hasMore, total, next }`, valeurs à lire dans `records[i].data`), `records.upsert({objectId: slug or uuid, data, match})` (renvoie {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (corbeille), `records.merge(keepId, [ids])` ; aussi disponible en global `records`. SDK events (permissions.events 'read' : `events.list({type, recordId, from, to, cursor, limit})` ; 'write' : + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains` : noms d'hôte ou `'*'` = tout l'internet public (périmètre admin) ; les IP privées, de bouclage, link-local et de métadonnées cloud (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) sont bloquées après résolution DNS et lors des redirections. HTML : `parseHTML(html)` renvoie `{ document }` (linkedom : querySelectorAll, textContent, getAttribute) et `new DOMParser().parseFromString(html, 'text/html')`, en global et via `ctx.parseHTML` ; pas de rendu navigateur, pas d'import npm. `limits` : { timeoutMs 1000-120000 (30000 par défaut), memoryMb 32-512 (128 par défaut) }. console.* = journaux (64 Ko max), visibles dans functions.test, functions.logs et runs.get."
   },
   "mcp.functions.save.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.functions.test": {
-    "en": "Really runs a function, outside any workflow: returns output and logs. Without dryRun, its writes (records, events) and network calls happen. dryRun: true: real reads, records/events writes simulated (not made) and listed in `writes` [{ method, args }]; network calls still go out.",
-    "fr": "Exécute réellement une fonction, hors de tout workflow : renvoie la sortie et les journaux. Sans dryRun, ses écritures (enregistrements, événements) et ses appels réseau ont lieu. dryRun: true : lectures réelles, écritures d'enregistrements et d'événements simulées (non effectuées) et listées dans `writes` [{ method, args }] ; les appels réseau partent quand même."
+    "en": "Really runs a function, outside any workflow: returns output and logs. Without dryRun, its writes (records, events) and network calls happen. dryRun: true: real reads, records/events writes simulated (not made) and listed in `writes` [{ method, args }]; network calls still go out. test: true runs it as test data: the `test` context key is true and records/events it writes are marked test (deleted by workspace.purge_test, and existing test records stay test).",
+    "fr": "Exécute réellement une fonction, hors de tout workflow : renvoie la sortie et les journaux. Sans dryRun, ses écritures (enregistrements, événements) et ses appels réseau ont lieu. dryRun: true : lectures réelles, écritures d'enregistrements et d'événements simulées (non effectuées) et listées dans `writes` [{ method, args }] ; les appels réseau partent quand même. test: true l'exécute comme données de test : la clé de contexte `test` vaut true et les enregistrements et événements écrits sont marqués test (supprimés par workspace.purge_test ; les enregistrements de test existants restent de test)."
   },
   "mcp.functions.test.name": {
-    "en": "Function name",
-    "fr": "Nom de la fonction"
+    "en": "Function name (kebab-case, e.g. score-lead)",
+    "fr": "Nom de la fonction (kebab-case, par exemple score-lead)"
   },
   "mcp.functions.test.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.functions.update": {
-    "en": "Creates a new version of an existing function (admin scope). Code: `export default async (input, { records, events, secrets, test }) => output`. Failure convention in a workflow (fn.* step): return `{ ok: false, error: \"message\" }` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start { test: true }, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, {filter, limit})` (object = slug or uuid), `records.upsert({objectId: slug or uuid, data, match})` (returns {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list({type, recordId, from, to, cursor, limit})`; 'write': + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains`: hostnames or `'*'` = whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML: `parseHTML(html)` returns `{ document }` (linkedom: querySelectorAll, textContent, getAttribute) and `new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: { timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) }. console.* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.",
-    "fr": "Crée une nouvelle version d'une fonction existante (périmètre admin). Code : `export default async (input, { records, events, secrets, test }) => output`. Convention d'échec dans un workflow (étape fn.*) : renvoyez `{ ok: false, error: \"message\" }` ou levez une exception : l'étape échoue, est relancée selon sa politique de nouvelles tentatives, puis l'exécution échoue et l'erreur apparaît dans errors.list. `test` : true dans une exécution de test (runs.start { test: true }, ou une exécution qui en hérite) ; les enregistrements et événements écrits par la fonction dans une exécution de test sont automatiquement marqués comme test. Secrets déclarés : clé de contexte `secrets` (et input.secrets si l'entrée n'a pas déjà ce champ). SDK records (permissions.records 'read' : get, search ; 'write' : + upsert, update, transact, delete, merge) : `await records.get(id)`, `records.search(object, {filter, limit})` (object = slug ou uuid), `records.upsert({objectId: slug or uuid, data, match})` (renvoie {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (corbeille), `records.merge(keepId, [ids])` ; aussi disponible en global `records`. SDK events (permissions.events 'read' : `events.list({type, recordId, from, to, cursor, limit})` ; 'write' : + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains` : noms d'hôtes ou `'*'` = tout l'internet public (périmètre admin) ; les IP privées, de bouclage, link-local et de métadonnées cloud (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) sont bloquées après résolution DNS et lors des redirections. HTML : `parseHTML(html)` renvoie `{ document }` (linkedom : querySelectorAll, textContent, getAttribute) et `new DOMParser().parseFromString(html, 'text/html')`, en globals et via `ctx.parseHTML` ; pas de rendu navigateur, pas d'import npm. `limits` : { timeoutMs 1000-120000 (30000 par défaut), memoryMb 32-512 (128 par défaut) }. console.* = journaux (64 Ko maximum), visibles dans functions.test, functions.logs et runs.get."
+    "en": "Creates a new version of an existing function (admin scope). Code: `export default async (input, { records, events, secrets, test }) => output`. Failure convention in a workflow (fn.* step): return `{ ok: false, error: \"message\" }` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start { test: true }, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, {filter, limit, sort, after})` (object = slug or uuid; filter `{all: [{field, op, value}]}` or `{any: [...]}`, field = field key; returns `{ records: [{ id, data, ... }], hasMore, total, next }`, read values in `records[i].data`), `records.upsert({objectId: slug or uuid, data, match})` (returns {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list({type, recordId, from, to, cursor, limit})`; 'write': + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains`: hostnames or `'*'` = whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML: `parseHTML(html)` returns `{ document }` (linkedom: querySelectorAll, textContent, getAttribute) and `new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: { timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) }. console.* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.",
+    "fr": "Crée une nouvelle version d'une fonction existante (périmètre admin). Code : `export default async (input, { records, events, secrets, test }) => output`. Convention d'échec dans un workflow (étape fn.*) : renvoyer `{ ok: false, error: \"message\" }` ou lever une exception : l'étape échoue, est relancée selon sa politique de relance, puis l'exécution échoue et l'erreur apparaît dans errors.list. `test` : true dans une exécution de test (runs.start { test: true }, ou une exécution qui en hérite) ; les enregistrements et événements écrits par la fonction dans une exécution de test sont automatiquement marqués test. Secrets déclarés : clé de contexte `secrets` (et input.secrets si l'entrée n'a pas déjà ce champ). SDK records (permissions.records 'read' : get, search ; 'write' : + upsert, update, transact, delete, merge) : `await records.get(id)`, `records.search(object, {filter, limit, sort, after})` (object = slug ou uuid ; filtre `{all: [{field, op, value}]}` ou `{any: [...]}`, field = clé de champ ; renvoie `{ records: [{ id, data, ... }], hasMore, total, next }`, valeurs à lire dans `records[i].data`), `records.upsert({objectId: slug or uuid, data, match})` (renvoie {record, created}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (corbeille), `records.merge(keepId, [ids])` ; aussi disponible en global `records`. SDK events (permissions.events 'read' : `events.list({type, recordId, from, to, cursor, limit})` ; 'write' : + `events.push({type, recordId, payload, occurredAt, idempotencyKey})`). `permissions.domains` : noms d'hôte ou `'*'` = tout l'internet public (périmètre admin) ; les IP privées, de bouclage, link-local et de métadonnées cloud (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) sont bloquées après résolution DNS et lors des redirections. HTML : `parseHTML(html)` renvoie `{ document }` (linkedom : querySelectorAll, textContent, getAttribute) et `new DOMParser().parseFromString(html, 'text/html')`, en global et via `ctx.parseHTML` ; pas de rendu navigateur, pas d'import npm. `limits` : { timeoutMs 1000-120000 (30000 par défaut), memoryMb 32-512 (128 par défaut) }. console.* = journaux (64 Ko max), visibles dans functions.test, functions.logs et runs.get."
   },
   "mcp.functions.update.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -840,8 +844,8 @@
     "fr": "Liste les versions (immuables) d'une fonction."
   },
   "mcp.functions.versions.name": {
-    "en": "Function name",
-    "fr": "Nom de la fonction"
+    "en": "Function name (kebab-case, e.g. score-lead)",
+    "fr": "Nom de la fonction (kebab-case, par exemple score-lead)"
   },
   "mcp.functions.versions.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -895,13 +899,65 @@
     "en": "Workspace ids from workspaces.list, or null for all",
     "fr": "Identifiants d'espaces de travail issus de workspaces.list, ou null pour tous"
   },
+  "mcp.notes.delete": {
+    "en": "Deletes a note.",
+    "fr": "Supprime une note."
+  },
+  "mcp.notes.delete.id": {
+    "en": "Note id",
+    "fr": "Identifiant de la note"
+  },
+  "mcp.notes.delete.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : espace de travail actif)"
+  },
+  "mcp.notes.get": {
+    "en": "Reads a note with its body.",
+    "fr": "Lit une note avec son contenu."
+  },
+  "mcp.notes.get.id": {
+    "en": "Note id",
+    "fr": "Identifiant de la note"
+  },
+  "mcp.notes.get.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : espace de travail actif)"
+  },
+  "mcp.notes.list": {
+    "en": "Lists workspace notes (titles, no body), optionally for one entity. stale: true = the entity changed since the note was written; check it is still right, then notes.save to refresh it.",
+    "fr": "Liste les notes de l'espace de travail (titres, sans contenu), éventuellement pour une seule entité. stale: true = l'entité a changé depuis la rédaction de la note ; vérifiez qu'elle est toujours juste, puis notes.save pour la rafraîchir."
+  },
+  "mcp.notes.list.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : espace de travail actif)"
+  },
+  "mcp.notes.save": {
+    "en": "Saves a note attached to the workspace, an object, a workflow, a function or a page. An existing title on the same entity is updated, not duplicated. Write the why (decisions, local conventions, known pitfalls), not the structure (fields, triggers, steps): workspace.describe already gives it. Max 20 notes per entity. Stamps the entity's current version (clears stale).",
+    "fr": "Enregistre une note rattachée à l'espace de travail, à un objet, un workflow, une fonction ou une page. Un titre existant sur la même entité est mis à jour, pas dupliqué. Écrivez le pourquoi (décisions, conventions locales, pièges connus), pas la structure (champs, déclencheurs, étapes) : workspace.describe la donne déjà. 20 notes max par entité. Horodate la version courante de l'entité (efface stale)."
+  },
+  "mcp.notes.save.body": {
+    "en": "Markdown body",
+    "fr": "Contenu en Markdown"
+  },
+  "mcp.notes.save.title": {
+    "en": "Short title, unique per entity",
+    "fr": "Titre court, unique par entité"
+  },
+  "mcp.notes.save.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : espace de travail actif)"
+  },
   "mcp.objects.create": {
-    "en": "Creates an object. Field types: text, number, bool, date, select, multi_select, email, url, json, ref, refs, currency { currency?: 'EUR' }, percent (12.5 = 12.5%), phone, rating { scale?: 5 }, user, file (list of { key, name, size, type } returned by files.upload). Computed (input value ignored): formula { formula: 'amount * qty', result?: text|number|bool|date } recomputed on every write (operators + - * / % = != < > and or not, functions if, concat, round, abs, min, max, upper, lower, len, coalesce, empty, today, days_between); lookup { through, field } and rollup { through, op: count|sum|avg|min|max, field? } computed on read (through = ref/refs field, or slug of an object that points to this one); created_at, updated_at, created_by, autonumber. Per-field validation: required, pattern (regex), minLength, maxLength, min, max; default = value set on creation. `unique: true` (text, email, url, number, phone): unique value in the database, even under concurrent writes (two simultaneous webhooks for the same email -> a single record, or a conflict error without match); serves as the `match` key for records.upsert. Email compared in lowercase.",
-    "fr": "Crée un objet. Types de champs : text, number, bool, date, select, multi_select, email, url, json, ref, refs, currency { currency?: 'EUR' }, percent (12.5 = 12,5 %), phone, rating { scale?: 5 }, user, file (liste de { key, name, size, type } renvoyés par files.upload). Calculés (valeur saisie ignorée) : formula { formula: 'amount * qty', result?: text|number|bool|date } recalculée à chaque écriture (opérateurs + - * / % = != < > and or not, fonctions if, concat, round, abs, min, max, upper, lower, len, coalesce, empty, today, days_between) ; lookup { through, field } et rollup { through, op: count|sum|avg|min|max, field? } calculés à la lecture (through = champ ref/refs, ou slug d'un objet qui pointe vers celui-ci) ; created_at, updated_at, created_by, autonumber. Validation par champ : required, pattern (regex), minLength, maxLength, min, max ; default = valeur définie à la création. `unique: true` (text, email, url, number, phone) : valeur unique dans la base, même en cas d'écritures concurrentes (deux webhooks simultanés pour le même e-mail -> un seul enregistrement, ou une erreur de conflit sans match) ; sert de clé `match` pour records.upsert. E-mail comparé en minuscules."
+    "en": "Creates an object. Slugs are singular snake_case English (contact, deal, invoice_line: one record = one contact); a plural slug is refused with the singular as suggestion. Field types: text, number, bool, date, select, multi_select, email, url, json, ref, refs, currency { currency?: 'EUR' }, percent (12.5 = 12.5%), phone, rating { scale?: 5 }, user, file (list of { key, name, size, type } returned by files.upload). Computed (input value ignored): formula { formula: 'amount * qty', result?: text|number|bool|date } recomputed on every write (operators + - * / % = != < > and or not, functions if, concat, round, abs, min, max, upper, lower, len, coalesce, empty, today, days_between); lookup { through, field } and rollup { through, op: count|sum|avg|min|max, field? } computed on read (through = ref/refs field, or slug of an object that points to this one); created_at, updated_at, created_by, autonumber. Per-field validation: required, pattern (regex), minLength, maxLength, min, max; default = value set on creation. `unique: true` (text, email, url, number, phone): unique value in the database, even under concurrent writes (two simultaneous webhooks for the same email -> a single record, or a conflict error without match); serves as the `match` key for records.upsert. Email compared in lowercase. Returns `lint` warnings ({ code, path, message, hint }) when slugs, keys or options break workspace standards (snake_case English keys, plain options in one style and one language). Fix them while the object is empty by recreating it (objects.delete, objects.create); once it holds data: field key with objects.migrate rename, slug with objects.migrate rename_slug, options with objects.migrate update (dryRun: true first).",
+    "fr": "Crée un objet. Les slugs sont en anglais, au singulier et en snake_case (contact, deal, invoice_line : un enregistrement = un contact) ; un slug au pluriel est refusé avec le singulier en suggestion. Types de champ : text, number, bool, date, select, multi_select, email, url, json, ref, refs, currency { currency?: 'EUR' }, percent (12.5 = 12,5 %), phone, rating { scale?: 5 }, user, file (liste de { key, name, size, type } renvoyée par files.upload). Calculés (valeur saisie ignorée) : formula { formula: 'amount * qty', result?: text|number|bool|date } recalculé à chaque écriture (opérateurs + - * / % = != < > and or not, fonctions if, concat, round, abs, min, max, upper, lower, len, coalesce, empty, today, days_between) ; lookup { through, field } et rollup { through, op: count|sum|avg|min|max, field? } calculés à la lecture (through = champ ref/refs, ou slug d'un objet qui pointe vers celui-ci) ; created_at, updated_at, created_by, autonumber. Validation par champ : required, pattern (regex), minLength, maxLength, min, max ; default = valeur définie à la création. `unique: true` (text, email, url, number, phone) : valeur unique dans la base, même en cas d'écritures concurrentes (deux webhooks simultanés pour le même e-mail -> un seul enregistrement, ou une erreur de conflit sans match) ; sert de clé `match` pour records.upsert. E-mail comparé en minuscules. Renvoie des avertissements `lint` ({ code, path, message, hint }) quand les slugs, clés ou options enfreignent les standards de l'espace de travail (clés en anglais et snake_case, options simples dans un seul style et une seule langue). Corrigez-les tant que l'objet est vide en le recréant (objects.delete, objects.create) ; une fois qu'il contient des données : clé de champ avec objects.migrate rename, slug avec objects.migrate rename_slug, options avec objects.migrate update (dryRun: true d'abord)."
   },
   "mcp.objects.create.database": {
     "en": "Database slug (default: the default database)",
     "fr": "Slug de la base de données (par défaut : la base de données par défaut)"
+  },
+  "mcp.objects.create.description": {
+    "en": "One-line handover summary: what one record is and who uses it.",
+    "fr": "Résumé de passation en une ligne : ce que représente un enregistrement et qui l'utilise."
   },
   "mcp.objects.create.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -964,8 +1020,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.objects.migrate": {
-    "en": "Evolves an object's schema while carrying the data over. op: rename { field, to, label? } (values copied); change_type { field, type, options?, object?, dropInvalid? } (values converted; refused if invalid values remain, unless dropInvalid empties them); add { field: definition, default? } (default written to existing records, mandatory if required); require { field, default? } (default for empty records); delete { field } (purged from records). Always call with dryRun: true first: returns { records, touched, invalid, samples }.",
-    "fr": "Fait évoluer le schéma d'un objet en conservant les données. op : rename { field, to, label? } (valeurs copiées) ; change_type { field, type, options?, object?, dropInvalid? } (valeurs converties ; refusé s'il reste des valeurs invalides, sauf si dropInvalid les vide) ; add { field: definition, default? } (valeur par défaut écrite dans les enregistrements existants, obligatoire si le champ est requis) ; require { field, default? } (valeur par défaut pour les enregistrements vides) ; delete { field } (supprimé des enregistrements). Appelez toujours d'abord avec dryRun: true : renvoie { records, touched, invalid, samples }."
+    "en": "Evolves an object's schema while carrying the data over. op: rename { field, to, label? } (values copied; rewrites the formulas, lookups and rollups that read it); change_type { field, type, options?, object?, dropInvalid?, map?, caseInsensitive? } (values converted; map rewrites values first, e.g. { Won: 'won' }; caseInsensitive matches map keys and select options ignoring case; refused if invalid values remain, unless dropInvalid empties them); update { field, label?, options?, expression?, validation?, dropInvalid? } (field properties merged, existing values checked); add { field: definition, default? } (default written to existing records, mandatory if required); require { field, default? } (default for empty records); delete { field, force? } (purged from records; refused while a formula, lookup or rollup uses it, unless force); rename_slug { to } (object slug renamed; refused while other objects point to it). Always call with dryRun: true first: returns { records, touched, invalid, samples, dependents, examples: [{ id, before, after, computed: [{ field, before, after }] }] }.",
+    "fr": "Fait évoluer le schéma d'un objet en conservant les données. op : rename { field, to, label? } (valeurs copiées ; réécrit les formules, lookups et rollups qui le lisent) ; change_type { field, type, options?, object?, dropInvalid?, map?, caseInsensitive? } (valeurs converties ; map réécrit d'abord les valeurs, par exemple { Won: 'won' } ; caseInsensitive compare les clés de map et les options de select sans tenir compte de la casse ; refusé s'il reste des valeurs invalides, sauf si dropInvalid les vide) ; update { field, label?, options?, expression?, validation?, dropInvalid? } (propriétés du champ fusionnées, valeurs existantes vérifiées) ; add { field: definition, default? } (default écrit dans les enregistrements existants, obligatoire si required) ; require { field, default? } (default pour les enregistrements vides) ; delete { field, force? } (purgé des enregistrements ; refusé tant qu'une formule, un lookup ou un rollup l'utilise, sauf avec force) ; rename_slug { to } (slug de l'objet renommé ; refusé tant que d'autres objets pointent vers lui). Appelez toujours d'abord avec dryRun: true : renvoie { records, touched, invalid, samples, dependents, examples: [{ id, before, after, computed: [{ field, before, after }] }] }."
   },
   "mcp.objects.migrate.object": {
     "en": "Object slug or id (uuid)",
@@ -976,8 +1032,12 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.objects.update_schema": {
-    "en": "Replaces an object's schema (fields), and optionally its name or icon. Same types as objects.create; an added or changed formula is recomputed on existing records.",
-    "fr": "Remplace le schéma (champs) d'un objet et, au besoin, son nom ou son icône. Mêmes types que objects.create ; une formule ajoutée ou modifiée est recalculée sur les enregistrements existants."
+    "en": "Replaces an object's schema (fields), and optionally its name, icon or description. Same types as objects.create; an added or changed formula is recomputed on existing records.",
+    "fr": "Remplace le schéma (champs) d'un objet et, si besoin, son nom, son icône ou sa description. Mêmes types que objects.create ; une formule ajoutée ou modifiée est recalculée sur les enregistrements existants."
+  },
+  "mcp.objects.update_schema.description": {
+    "en": "One-line handover summary: what one record is and who uses it.",
+    "fr": "Résumé de passation en une ligne : ce que représente un enregistrement et qui l'utilise."
   },
   "mcp.objects.update_schema.object": {
     "en": "Object slug or id (uuid)",
@@ -988,8 +1048,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.page.create": {
-    "en": "Creates a page from a TSX package (draft; `publish: true` publishes right away). Shared components are files of the package (e.g. components/card.tsx).",
-    "fr": "Crée une page à partir d'un paquet TSX (brouillon ; `publish: true` publie immédiatement). Les composants partagés sont des fichiers du paquet (par exemple components/card.tsx)."
+    "en": "Creates a page from a TSX package (draft). Shared components are files of the package (e.g. components/card.tsx). Returns the page, `errors` (server-side compile errors, file:line:col) and `warnings` (static checks, file:line [rule]: arbitrary Tailwind values, palette classes, hard-coded select options, client-side grouping, `any` around SDK results, missing loading/empty/error states): fix them with page.update. `publish: true` publishes only when the package compiles; prefer page.screenshot {draft: true} then page.publish.",
+    "fr": "Crée une page à partir d'un paquet TSX (brouillon). Les composants partagés sont des fichiers du paquet (par exemple components/card.tsx). Renvoie la page, `errors` (erreurs de compilation côté serveur, file:line:col) et `warnings` (vérifications statiques, file:line [rule] : valeurs Tailwind arbitraires, classes de palette, options de select codées en dur, regroupement côté client, `any` autour des résultats du SDK, états de chargement, vide ou erreur manquants) : corrigez-les avec page.update. `publish: true` ne publie que si le paquet compile ; préférez page.screenshot {draft: true} puis page.publish."
   },
   "mcp.page.create.entry": {
     "en": "entry file of the package (default index.tsx)",
@@ -1016,8 +1076,8 @@
     "fr": "Supprime une page et ses versions."
   },
   "mcp.page.delete.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.delete.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1028,8 +1088,8 @@
     "fr": "Abandonne le brouillon d'une page : elle revient à la version publiée."
   },
   "mcp.page.discard.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.discard.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1040,8 +1100,8 @@
     "fr": "Erreurs d'exécution récentes d'une page dans le navigateur (erreurs non interceptées, promesses rejetées non gérées, erreurs de rendu React, console.error), remontées par l'iframe de la page en quelques secondes : la version publiée, ou le brouillon avec `draft: true`. Chaque erreur comporte message, emplacement (file:line:col dans la source du paquet), pile d'appels, count (dédupliqué) et lastSeen ; les erreurs expirent après 24 h. Ouvrez d'abord la page (page.screenshot) pour les collecter."
   },
   "mcp.page.errors.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.errors.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1056,12 +1116,12 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.page.get": {
-    "en": "Reads a page package (files, entry, deps, permissions): the published version seen by users (null if never published), or the draft with `draft: true` (hasDraft = draft waiting for page.publish).",
-    "fr": "Lit le paquet d'une page (fichiers, entrée, dépendances, permissions) : la version publiée vue par les utilisateurs (null si jamais publiée), ou le brouillon avec `draft: true` (hasDraft = brouillon en attente de page.publish)."
+    "en": "Reads a page package (files, entry, deps, permissions): the published version seen by users, or the draft with `draft: true` (hasDraft = draft waiting for page.publish). `bundle` = {ok, errors} is the server-side compile status of that package (errors as file:line:col). A page never published returns not_found without `draft`: read it with `draft: true`.",
+    "fr": "Lit le paquet d'une page (files, entry, deps, permissions) : la version publiée vue par les utilisateurs, ou le brouillon avec `draft: true` (hasDraft = brouillon en attente de page.publish). `bundle` = {ok, errors} est l'état de compilation côté serveur de ce paquet (erreurs au format file:line:col). Une page jamais publiée renvoie not_found sans `draft` : lisez-la avec `draft: true`."
   },
   "mcp.page.get.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.get.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1084,12 +1144,16 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.page.publish": {
-    "en": "Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing.",
-    "fr": "Publie le brouillon d'une page : il devient la version vue par les utilisateurs. Sans brouillon, ne change rien."
+    "en": "Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check).",
+    "fr": "Publie le brouillon d'une page : il devient la version vue par les utilisateurs. Sans brouillon, ne change rien. Refusé quand le brouillon ne compile pas (toujours) ou, sans `force: true`, quand le brouillon n'a pas pu être rendu (service de rendu indisponible : le rendu n'a pas été vérifié) ou s'affiche avec des erreurs (erreurs de rendu ou page.errors signalées pendant la vérification)."
+  },
+  "mcp.page.publish.force": {
+    "en": "publish even when the draft was not rendered (renderer down) or renders with errors; compile errors always refuse",
+    "fr": "publier même si le brouillon n'a pas été rendu (moteur de rendu indisponible) ou s'affiche avec des erreurs ; les erreurs de compilation refusent toujours"
   },
   "mcp.page.publish.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.publish.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1100,16 +1164,16 @@
     "fr": "Restaure une ancienne version : crée une nouvelle version publiée avec ses fichiers (tout brouillon est abandonné)."
   },
   "mcp.page.restore.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.restore.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.page.screenshot": {
-    "en": "PNG screenshot of a saved page as a user sees it (real workspace data, code components included), read-only: actions and workflows are not run. `draft: true` captures the draft (after page.update, before page.publish). Waits until every code component has finished rendering and loaders (skeletons) are gone (max 8 s). User account (OAuth) or API key. Returns the image then {errors, console}; errors include code component errors (also recorded in errors.list, source component). Use after page.create/update to check the rendering (desktop and mobile).",
-    "fr": "Capture d'écran PNG d'une page enregistrée telle que la voit un utilisateur (vraies données de l'espace de travail, composants de code compris), en lecture seule : les actions et les workflows ne sont pas exécutés. `draft: true` capture le brouillon (après page.update, avant page.publish). Attend que chaque composant de code ait fini son rendu et que les chargements (squelettes) aient disparu (8 s maximum). Compte utilisateur (OAuth) ou clé d'API. Renvoie l'image puis {errors, console} ; errors inclut les erreurs des composants de code (aussi enregistrées dans errors.list, source component). À utiliser après page.create/update pour vérifier le rendu (ordinateur et mobile)."
+    "en": "PNG screenshot of a saved page as a user sees it (real workspace data, code components included), read-only: actions and workflows are not run. `draft: true` captures the draft (after page.update, before page.publish). Waits until every code component has finished rendering and loaders (skeletons) are gone (max 8 s). User account (OAuth) or API key. Returns the image then {errors, console}; errors include code component errors (also recorded in errors.list, source component). Use after page.create/update to check the rendering (desktop and mobile). When the rendering service is down, returns no image but {rendered: false, notice, compile: {ok, errors}}: the package was compiled, the render was not checked.",
+    "fr": "Capture PNG d'une page enregistrée telle qu'un utilisateur la voit (données réelles de l'espace de travail, composants de code inclus), en lecture seule : les actions et les workflows ne sont pas exécutés. `draft: true` capture le brouillon (après page.update, avant page.publish). Attend que chaque composant de code ait fini son rendu et que les indicateurs de chargement (skeletons) aient disparu (8 s max). Compte utilisateur (OAuth) ou clé d'API. Renvoie l'image puis {errors, console} ; errors inclut les erreurs des composants de code (aussi enregistrées dans errors.list, source component). À utiliser après page.create/update pour vérifier le rendu (ordinateur et mobile). Quand le service de rendu est indisponible, ne renvoie pas d'image mais {rendered: false, notice, compile: {ok, errors}} : le paquet a été compilé, le rendu n'a pas été vérifié."
   },
   "mcp.page.screenshot.audit": {
     "en": "also run an axe-core accessibility audit (WCAG 2.1 A/AA): returns `a11y` = [{id, impact, help, nodes, targets}]",
@@ -1124,8 +1188,8 @@
     "fr": "capturer le brouillon"
   },
   "mcp.page.screenshot.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.screenshot.params": {
     "en": "URL parameters, e.g. {\"id\": \"<recordId>\"}",
@@ -1143,17 +1207,25 @@
     "en": "{old, new} replacements applied to `source`",
     "fr": "Remplacements {old, new} appliqués à `source`"
   },
+  "mcp.page.test.entry": {
+    "en": "entry file of `files` (default index.tsx)",
+    "fr": "fichier d'entrée de `files` (index.tsx par défaut)"
+  },
+  "mcp.page.test.files": {
+    "en": "TSX package to test, same shape as page.create: {\"index.tsx\": \"…\", \"components/card.tsx\": \"…\"}; built with the same browser config as page.create",
+    "fr": "Paquet TSX à tester, même forme que page.create : {\"index.tsx\": \"…\", \"components/card.tsx\": \"…\"} ; compilé avec la même configuration navigateur que page.create"
+  },
   "mcp.page.test.source": {
-    "en": "TSX to test",
-    "fr": "TSX à tester"
+    "en": "TSX to test (a single component); or pass `files`",
+    "fr": "TSX à tester (un seul composant) ; ou passez `files`"
   },
   "mcp.page.test.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.page.update": {
-    "en": "Updates a page. Name and icon apply immediately. `changes` is a file patch applied in order to the draft, all or nothing: {op: write, path, source} creates or replaces a file, {op: edit, path, old, new} replaces text matching once, {op: rename, from, to} (the entry follows), {op: delete, path} (not the entry). `files` replaces the whole package. Draft changes are invisible to users until page.publish (`publish: true` publishes right away). The package is recompiled: returns {page, errors} (compile errors, file:line), then, unless `review: false` or compile errors, `review` = {a11y (axe violations), pageErrors (runtime errors), renderErrors, warnings} followed by desktop and mobile screenshots of the draft.",
-    "fr": "Met à jour une page. Le nom et l'icône s'appliquent immédiatement. `changes` est un correctif de fichiers appliqué dans l'ordre au brouillon, tout ou rien : {op: write, path, source} crée ou remplace un fichier, {op: edit, path, old, new} remplace un texte présent une seule fois, {op: rename, from, to} (l'entrée suit), {op: delete, path} (pas l'entrée). `files` remplace tout le paquet. Les modifications du brouillon restent invisibles pour les utilisateurs jusqu'à page.publish (`publish: true` publie immédiatement). Le paquet est recompilé : renvoie {page, errors} (erreurs de compilation, file:line), puis, sauf `review: false` ou erreurs de compilation, `review` = {a11y (violations axe), pageErrors (erreurs d'exécution), renderErrors, warnings} suivi des captures ordinateur et mobile du brouillon."
+    "en": "Updates a page. Name and icon apply immediately. `changes` is a file patch applied in order to the draft, all or nothing: {op: write, path, source} creates or replaces a file, {op: edit, path, old, new} replaces text matching once, {op: rename, from, to} (the entry follows), {op: delete, path} (not the entry). `files` replaces the whole package. Draft changes are invisible to users until page.publish. The package is recompiled: returns {page, errors, warnings} (compile errors and static-check warnings, file:line), then, unless `review: false` or compile errors, `review` = {a11y (axe violations), pageErrors (runtime errors), renderErrors, warnings} followed by desktop and mobile screenshots of the draft. `publish: true` publishes after the same gate as page.publish: no compile error, and the draft rendered without errors (or `force: true`); otherwise `published: false` and `publishBlocked` says why.",
+    "fr": "Met à jour une page. Le nom et l'icône s'appliquent immédiatement. `changes` est un patch de fichiers appliqué dans l'ordre au brouillon, en tout ou rien : {op: write, path, source} crée ou remplace un fichier, {op: edit, path, old, new} remplace un texte présent une seule fois, {op: rename, from, to} (l'entrée suit), {op: delete, path} (pas l'entrée). `files` remplace tout le paquet. Les modifications du brouillon restent invisibles pour les utilisateurs jusqu'à page.publish. Le paquet est recompilé : renvoie {page, errors, warnings} (erreurs de compilation et avertissements des vérifications statiques, file:line), puis, sauf avec `review: false` ou en cas d'erreurs de compilation, `review` = {a11y (violations axe), pageErrors (erreurs d'exécution), renderErrors, warnings} suivi de captures du brouillon sur ordinateur et mobile. `publish: true` publie après le même contrôle que page.publish : aucune erreur de compilation, et un brouillon rendu sans erreur (ou `force: true`) ; sinon `published: false` et `publishBlocked` en donne la raison."
   },
   "mcp.page.update.entry": {
     "en": "entry file of the package (default index.tsx)",
@@ -1163,13 +1235,17 @@
     "en": "TSX package: {\"<relative path>\": \"<source>\"}, e.g. {\"index.tsx\": \"export default function Page() {…}\", \"components/card.tsx\": \"…\"}. Paths are relative (no \"..\", no leading \"/\"); the entry file must be present.",
     "fr": "Paquet TSX : {\"<chemin relatif>\": \"<source>\"}, par exemple {\"index.tsx\": \"export default function Page() {…}\", \"components/card.tsx\": \"…\"}. Les chemins sont relatifs (pas de \"..\", pas de \"/\" initial) ; le fichier d'entrée doit être présent."
   },
+  "mcp.page.update.force": {
+    "en": "publish even when the draft was not rendered (renderer down) or renders with errors; compile errors always refuse",
+    "fr": "publier même si le brouillon n'a pas été rendu (moteur de rendu indisponible) ou s'affiche avec des erreurs ; les erreurs de compilation refusent toujours"
+  },
   "mcp.page.update.icon": {
     "en": "Lucide icon of the page in the navigation (kebab-case, e.g. users, shopping-cart, kanban, chart-line; see lucide.dev/icons). Pick the icon that best fits the page content. Default: layout-dashboard.",
     "fr": "Icône Lucide de la page dans la navigation (kebab-case, par exemple users, shopping-cart, kanban, chart-line ; voir lucide.dev/icons). Choisissez l'icône la plus adaptée au contenu de la page. Par défaut : layout-dashboard."
   },
   "mcp.page.update.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.update.permissions": {
     "en": "SDK permissions declared by the page: { objects, write, workflows, files, ai }. `ai` = AI configs for useAI: { \"default\": { provider, model, secret }, \"<name>\": {...} } (no workspace default).",
@@ -1188,8 +1264,8 @@
     "fr": "Versions publiées d'une page."
   },
   "mcp.page.versions.id": {
-    "en": "Page id",
-    "fr": "Identifiant de la page"
+    "en": "Page id or name (see page.list)",
+    "fr": "Identifiant ou nom de la page (voir page.list)"
   },
   "mcp.page.versions.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1288,8 +1364,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.import_csv": {
-    "en": "Imports a CSV (1st line = headers, max 10000 lines). mapping { column: field key }; match = unique field (e.g. email) to update the existing record instead of creating a duplicate. Lists: JSON or values separated by \";\". Each line is independent: returns { total, created, updated, unchanged, failed: [{ line, error }] }. dryRun: true to check without writing.",
-    "fr": "Importe un CSV (1re ligne = en-têtes, 10000 lignes maximum). mapping { colonne: clé de champ } ; match = champ unique (par exemple email) pour mettre à jour l'enregistrement existant au lieu de créer un doublon. Listes : JSON ou valeurs séparées par « ; ». Chaque ligne est indépendante : renvoie { total, created, updated, unchanged, failed: [{ line, error }] }. dryRun: true pour vérifier sans écrire."
+    "en": "Imports a CSV (1st line = headers, max 10000 lines). mapping { column: field key }; match = unique field (e.g. email) to update the existing record instead of creating a duplicate. Lists: JSON or values separated by \";\". Each line is independent: returns { total, created, updated, unchanged, failed: [{ line, field, value, message }] (first 50), failedCount, emptyMatchKey, skipped, warnings }. onEmptyMatch (create | skip | fail, default create): what to do with a row whose match column is empty. dryRun: true to check without writing. test: true marks created records as test data (workspace.purge_test); without it, a matched test record is updated as live and adopted (no longer purged). Pass test: true to keep test records purgeable.",
+    "fr": "Importe un CSV (1re ligne = en-têtes, 10000 lignes max). mapping { colonne: clé de champ } ; match = champ unique (par exemple email) pour mettre à jour l'enregistrement existant au lieu de créer un doublon. Listes : JSON ou valeurs séparées par \";\". Chaque ligne est indépendante : renvoie { total, created, updated, unchanged, failed: [{ line, field, value, message }] (50 premières), failedCount, emptyMatchKey, skipped, warnings }. onEmptyMatch (create | skip | fail, create par défaut) : que faire d'une ligne dont la colonne de match est vide. dryRun: true pour vérifier sans écrire. test: true marque les enregistrements créés comme données de test (workspace.purge_test) ; sans lui, un enregistrement de test correspondant est mis à jour comme réel et adopté (il n'est plus purgé). Passez test: true pour que les enregistrements de test restent purgeables."
   },
   "mcp.records.import_csv.object": {
     "en": "Object slug or id (uuid)",
@@ -1300,8 +1376,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.merge": {
-    "en": "Merges duplicates into `keep`, atomically: its values win, empty fields are filled, the merged records' relations (ref/refs) and events move to `keep`, then they are deleted.",
-    "fr": "Fusionne des doublons dans `keep`, de façon atomique : ses valeurs priment, les champs vides sont complétés, les relations (ref/refs) et les événements des enregistrements fusionnés passent sur `keep`, puis ceux-ci sont supprimés."
+    "en": "Merges duplicates into `keep`, atomically: its values win, empty fields are filled, the merged records' relations (ref/refs) and events move to `keep`, then they are deleted. The result stays test data only if `keep` and every merged record are test; merging any live record promotes a test `keep` to live (promoted: true and a warning).",
+    "fr": "Fusionne des doublons dans `keep`, de façon atomique : ses valeurs l'emportent, les champs vides sont remplis, les relations (ref/refs) et les événements des enregistrements fusionnés passent sur `keep`, puis ceux-ci sont supprimés. Le résultat ne reste en données de test que si `keep` et tous les enregistrements fusionnés sont de test ; fusionner un enregistrement réel fait passer un `keep` de test en réel (promoted: true et un avertissement)."
   },
   "mcp.records.merge.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1336,8 +1412,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.search": {
-    "en": "Searches an object's records (DSL filter all/any of { field, op, value }; ops: eq, neq, gt, gte, lt, lte, between, in, not_in, contains, starts_with, ends_with, regex (case-sensitive), before, after, within, older_than, is, is_empty, is_not_empty). `q`: free text (trigram index). Returns { records, hasMore, total, next }. Pagination: `after` = `next` of the previous page (keyset, works with any sort). `view`: name of a saved view (its filter is added, its sort applies when there is no `sort`).",
-    "fr": "Recherche les enregistrements d'un objet (filtre DSL all/any de { field, op, value } ; opérateurs : eq, neq, gt, gte, lt, lte, between, in, not_in, contains, starts_with, ends_with, regex (sensible à la casse), before, after, within, older_than, is, is_empty, is_not_empty). `q` : texte libre (index trigramme). Renvoie { records, hasMore, total, next }. Pagination : `after` = `next` de la page précédente (keyset, fonctionne avec n'importe quel tri). `view` : nom d'une vue enregistrée (son filtre est ajouté, son tri s'applique en l'absence de `sort`)."
+    "en": "Searches an object's records (DSL filter all/any of { field, op, value }; ops: eq, neq, gt, gte, lt, lte, between, in, not_in, contains, starts_with, ends_with, regex (case-sensitive), before, after, within, older_than, is, is_empty, is_not_empty; older_than and within take a number of days, e.g. `{ field: 'updated_at', op: 'older_than', value: 30 }`). `q`: free text (trigram index). Returns { records, hasMore, total, next }. Pagination: `after` = `next` of the previous page (keyset, works with any sort). `view`: name of a saved view (its filter is added, its sort applies when there is no `sort`).",
+    "fr": "Recherche les enregistrements d'un objet (filtre DSL all/any de { field, op, value } ; opérateurs : eq, neq, gt, gte, lt, lte, between, in, not_in, contains, starts_with, ends_with, regex (sensible à la casse), before, after, within, older_than, is, is_empty, is_not_empty ; older_than et within prennent un nombre de jours, par exemple `{ field: 'updated_at', op: 'older_than', value: 30 }`). `q` : texte libre (index trigramme). Renvoie { records, hasMore, total, next }. Pagination : `after` = `next` de la page précédente (par curseur, fonctionne avec n'importe quel tri). `view` : nom d'une vue enregistrée (son filtre s'ajoute, son tri s'applique en l'absence de `sort`)."
   },
   "mcp.records.search.object": {
     "en": "Object slug or id (uuid)",
@@ -1368,16 +1444,16 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.update": {
-    "en": "Updates a record by id (merge by default, or replace).",
-    "fr": "Met à jour un enregistrement par identifiant (fusion par défaut, ou remplacement)."
+    "en": "Updates a record by id (merge by default, or replace). Updating a test record without `test: true` adopts it as live data (returns promoted: true and a warning): workspace.purge_test no longer deletes it. Pass `test: true` to keep it purgeable (also re-flags a live record as test).",
+    "fr": "Met à jour un enregistrement par son identifiant (fusion par défaut, ou remplacement). Mettre à jour un enregistrement de test sans `test: true` l'adopte comme donnée réelle (renvoie promoted: true et un avertissement) : workspace.purge_test ne le supprime plus. Passez `test: true` pour qu'il reste purgeable (cela marque aussi un enregistrement réel comme test)."
   },
   "mcp.records.update.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.update_where": {
-    "en": "Updates (merge) all records of an object matching the filter (max 10000). Preview required: call with dryRun: true (returns { count }), then with expected = that count.",
-    "fr": "Met à jour (fusion) tous les enregistrements d'un objet correspondant au filtre (10000 maximum). Aperçu obligatoire : appelez avec dryRun: true (renvoie { count }), puis avec expected = ce nombre."
+    "en": "Updates (merge) all records of an object matching the filter (max 10000). Preview required: call with dryRun: true (returns { count }), then with expected = that count. Matched test records become live unless `test: true` (the result then reports promoted and a warning). Filter operators by type: text/email/url/phone: eq, neq, contains, starts_with, ends_with, regex, in, not_in, is_empty, is_not_empty; number/currency/percent/rating: eq, neq, gt, gte, lt, lte, between, in, not_in, is_empty, is_not_empty; date/datetime: before, after, older_than, within, eq, gt, gte, lt, lte, between, is_empty, is_not_empty; select: eq, neq, in, not_in, is_empty, is_not_empty; multi_select: eq, neq, contains, in, not_in, is_empty, is_not_empty; bool: is, eq, is_empty, is_not_empty; ref: eq, neq, in, not_in, is_empty, is_not_empty; refs: contains, in, not_in, is_empty, is_not_empty. between takes [low, high] (inclusive): numbers, or ISO dates for date fields. older_than/within take a number of days. regex is case-sensitive POSIX (PostgreSQL ~), not JavaScript.",
+    "fr": "Met à jour (fusion) tous les enregistrements d'un objet correspondant au filtre (10000 max). Aperçu obligatoire : appelez avec dryRun: true (renvoie { count }), puis avec expected = ce nombre. Les enregistrements de test correspondants deviennent réels sauf avec `test: true` (le résultat signale alors promoted et un avertissement). Opérateurs de filtre par type : text/email/url/phone : eq, neq, contains, starts_with, ends_with, regex, in, not_in, is_empty, is_not_empty ; number/currency/percent/rating : eq, neq, gt, gte, lt, lte, between, in, not_in, is_empty, is_not_empty ; date/datetime : before, after, older_than, within, eq, gt, gte, lt, lte, between, is_empty, is_not_empty ; select : eq, neq, in, not_in, is_empty, is_not_empty ; multi_select : eq, neq, contains, in, not_in, is_empty, is_not_empty ; bool : is, eq, is_empty, is_not_empty ; ref : eq, neq, in, not_in, is_empty, is_not_empty ; refs : contains, in, not_in, is_empty, is_not_empty. between prend [low, high] (bornes incluses) : des nombres, ou des dates ISO pour les champs date. older_than/within prennent un nombre de jours. regex est une regex POSIX sensible à la casse (PostgreSQL ~), pas JavaScript."
   },
   "mcp.records.update_where.object": {
     "en": "Object slug or id (uuid)",
@@ -1388,8 +1464,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.upsert": {
-    "en": "Creates or updates a record, validated against the object's schema. Key: `externalId`, or `match` = key of a `unique: true` field (email, domain); without a key, always creates. `test: true`: test record (on creation), deleted by workspace.purge_test.",
-    "fr": "Crée ou met à jour un enregistrement, validé selon le schéma de l'objet. Clé : `externalId`, ou `match` = clé d'un champ `unique: true` (email, domaine) ; sans clé, crée toujours. `test: true` : enregistrement de test (à la création), supprimé par workspace.purge_test."
+    "en": "Creates or updates a record, validated against the object's schema. Key: `externalId`, or `match` = key of a `unique: true` field (email, domain); without a key, always creates. `test: true`: test record (on creation), deleted by workspace.purge_test. Updating an existing test record without `test: true` adopts it as live (returns promoted: true and a warning): workspace.purge_test no longer deletes it. Pass `test: true` on every write to keep it purgeable; `test: true` on a live record re-flags it as test.",
+    "fr": "Crée ou met à jour un enregistrement, validé selon le schéma de l'objet. Clé : `externalId`, ou `match` = clé d'un champ `unique: true` (email, domain) ; sans clé, crée toujours. `test: true` : enregistrement de test (à la création), supprimé par workspace.purge_test. Mettre à jour un enregistrement de test existant sans `test: true` l'adopte comme réel (renvoie promoted: true et un avertissement) : workspace.purge_test ne le supprime plus. Passez `test: true` à chaque écriture pour qu'il reste purgeable ; `test: true` sur un enregistrement réel le marque de nouveau comme test."
   },
   "mcp.records.upsert.object": {
     "en": "Object slug or id (uuid)",
@@ -1404,12 +1480,16 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.records.upsert_batch": {
-    "en": "Upserts several records of an object (max 1000), atomically: one invalid item cancels the whole batch.",
-    "fr": "Crée ou met à jour plusieurs enregistrements d'un objet (1000 maximum), de façon atomique : un élément invalide annule tout le lot."
+    "en": "Upserts several records of an object (max 1000), atomically: one invalid item cancels the whole batch. Item shape: { data: { fieldKey: value }, match?, externalId?, test?, mode? }. Top-level `test`, `match` and `mode` are defaults for every item (an item value wins). Example: `{ object: 'contact', match: 'email', test: true, items: [{ data: { email: 'a@x.io', name: 'Ada' } }] }`. Unknown keys are rejected.",
+    "fr": "Crée ou met à jour plusieurs enregistrements d'un objet (1000 max), de façon atomique : un élément invalide annule tout le lot. Forme d'un élément : { data: { fieldKey: value }, match?, externalId?, test?, mode? }. `test`, `match` et `mode` au niveau racine servent de valeurs par défaut pour chaque élément (la valeur de l'élément l'emporte). Exemple : `{ object: 'contact', match: 'email', test: true, items: [{ data: { email: 'a@x.io', name: 'Ada' } }] }`. Les clés inconnues sont rejetées."
   },
   "mcp.records.upsert_batch.object": {
     "en": "Object slug or id (uuid)",
     "fr": "Slug ou identifiant (uuid) de l'objet"
+  },
+  "mcp.records.upsert_batch.test": {
+    "en": "Test data: deleted by workspace.purge_test",
+    "fr": "Données de test : supprimées par workspace.purge_test"
   },
   "mcp.records.upsert_batch.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1436,8 +1516,16 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.runs.decide": {
-    "en": "Approves or rejects a paused run (human.approve): it resumes on the approved or rejected branch. not_found error (unknown run) or not_waiting (run or path not waiting, with the reason).",
-    "fr": "Approuve ou rejette une exécution en pause (human.approve) : elle reprend sur la branche approuvée ou rejetée. Erreur not_found (exécution inconnue) ou not_waiting (exécution ou chemin pas en attente, avec la raison)."
+    "en": "Approves or rejects a paused run (human.approve): it resumes on the approved or rejected branch. Returns { runId, branch, status }; the step output carries { message, approved, by, decidedAt, comment? } (`by` includes decidedBy when given). not_found error (unknown run) or not_waiting (run or path not waiting, with the reason).",
+    "fr": "Approuve ou rejette une exécution en pause (human.approve) : elle reprend sur la branche approuvée ou rejetée. Renvoie { runId, branch, status } ; la sortie de l'étape contient { message, approved, by, decidedAt, comment? } (`by` inclut decidedBy s'il est fourni). Erreur not_found (exécution inconnue) ou not_waiting (exécution ou chemin non en attente, avec la raison)."
+  },
+  "mcp.runs.decide.comment": {
+    "en": "Reason for the decision, stored in the step output",
+    "fr": "Motif de la décision, stocké dans la sortie de l'étape"
+  },
+  "mcp.runs.decide.decidedBy": {
+    "en": "Who decided (e.g. the user's name when an agent relays their answer), stored in the output's `by`",
+    "fr": "Auteur de la décision (par exemple le nom de l'utilisateur quand un agent relaie sa réponse), stocké dans le champ `by` de la sortie"
   },
   "mcp.runs.decide.id": {
     "en": "Run id",
@@ -1528,12 +1616,12 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.runs.start": {
-    "en": "Starts a run of a workflow's current version, on an optional record, with an optional event payload (`event`, read by {{event.…}} as if the event had triggered the run). Refused if a run of the same workflow is already active on that record. `test: true`: test run, deleted by workspace.purge_test.",
-    "fr": "Démarre une exécution de la version courante d'un workflow, sur un enregistrement facultatif, avec un contenu d'événement facultatif (`event`, lu par {{event.…}} comme si l'événement avait déclenché l'exécution). Refusé si une exécution du même workflow est déjà active sur cet enregistrement. `test: true` : exécution de test, supprimée par workspace.purge_test."
+    "en": "Starts a run of a workflow's current version, on an optional record, with an optional event payload (`event`, read by {{event.…}} as if the event had triggered the run). Refused if a run of the same workflow is already active on that record. Refused for a trigger.webhook workflow on an object given an `event` without `recordId` (the mapping would be skipped): use webhooks.test instead. `test: true`: test run, deleted by workspace.purge_test.",
+    "fr": "Démarre une exécution de la version courante d'un workflow, sur un enregistrement facultatif, avec un contenu d'événement facultatif (`event`, lu par {{event.…}} comme si l'événement avait déclenché l'exécution). Refusé si une exécution du même workflow est déjà active sur cet enregistrement. Refusé pour un workflow trigger.webhook sur un objet recevant un `event` sans `recordId` (le mapping serait ignoré) : utilisez plutôt webhooks.test. `test: true` : exécution de test, supprimée par workspace.purge_test."
   },
   "mcp.runs.start.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.runs.start.test": {
     "en": "Test data: deleted by workspace.purge_test",
@@ -1544,8 +1632,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.runs.waiting": {
-    "en": "Lists runs paused on a human.approve block, waiting for a decision.",
-    "fr": "Liste les exécutions en pause sur un bloc human.approve, en attente d'une décision."
+    "en": "Lists runs paused on a human.approve block, waiting for a decision: compact [{ runId, workflowId, recordId, message, since }]. Decide with runs.decide; details with runs.get.",
+    "fr": "Liste les exécutions en pause sur un bloc human.approve, en attente d'une décision : forme compacte [{ runId, workflowId, recordId, message, since }]. Décidez avec runs.decide ; détails avec runs.get."
   },
   "mcp.runs.waiting.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1699,13 +1787,17 @@
     "en": "Clears the last saved payload (sample) of an inbound webhook.",
     "fr": "Efface le dernier contenu enregistré (exemple) d'un webhook entrant."
   },
+  "mcp.webhooks.clear_sample.id": {
+    "en": "Webhook id or name",
+    "fr": "Identifiant ou nom du webhook"
+  },
   "mcp.webhooks.clear_sample.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.webhooks.create": {
-    "en": "Creates a public endpoint POST /api/hooks/<id> (`path`): signature verified with the secret `secretName` (secrets.set), then event `eventType` pushed (workflow trigger), deduplicated by the external id (`config.idPath`, default `id`). `config.dedupe`: `id` (default: a resend of the same id is dropped, response duplicate: true, no workflow), `id+hash` (dropped only if the item content is identical: an enriched resend of the same id creates a new event and starts the workflow), `none` (every call creates an event). Unique name per workspace. Formats: `stripe`, `standard` (Standard Webhooks/Svix, id = webhook-id header), `hmac` (header, algorithm sha256|sha1|sha512, encoding hex|base64, prefix e.g. `sha256=`, timestampHeader + template `{timestamp}.{body}`, idHeader; headerFormat `kv` reads a `t=<unix>,v1=<sig>[,v1=…]` header value with timestampKey (default `t`) and signatureKey (default `v1`, any listed signature matches), signedPayload default `{t}.{body}`, toleranceSec default 300; secretEncoding raw (default) | base64 | whsec (`whsec_<base64>` decoded)). `stripe` = hmac kv on `stripe-signature`. Outreach-like: { format: 'hmac', header: 'X-Outreach-Signature', headerFormat: 'kv', signedPayload: '{t}.{body}' }. Cal.com: hmac header `x-cal-signature-256`. Batches: `config.splitPath` (e.g. `events`) or a root array give one event per item, `idPath` relative to the item. `config.storeSample: false`: no sample stored. Test URL `testPath` (/api/hooks/<id>/test): signature verified and sample saved, no event or workflow started (to listen to a provider's next call and write the mapping).",
-    "fr": "Crée un endpoint public POST /api/hooks/<id> (`path`) : signature vérifiée avec le secret `secretName` (secrets.set), puis événement `eventType` envoyé (déclencheur de workflow), dédupliqué par l'identifiant externe (`config.idPath`, `id` par défaut). `config.dedupe` : `id` (par défaut : un renvoi du même identifiant est ignoré, réponse duplicate: true, aucun workflow), `id+hash` (ignoré seulement si le contenu de l'élément est identique : un renvoi enrichi du même identifiant crée un nouvel événement et démarre le workflow), `none` (chaque appel crée un événement). Nom unique par espace de travail. Formats : `stripe`, `standard` (Standard Webhooks/Svix, id = en-tête webhook-id), `hmac` (header, algorithm sha256|sha1|sha512, encoding hex|base64, prefix par exemple `sha256=`, timestampHeader + gabarit `{timestamp}.{body}`, idHeader ; headerFormat `kv` lit une valeur d'en-tête `t=<unix>,v1=<sig>[,v1=…]` avec timestampKey (`t` par défaut) et signatureKey (`v1` par défaut, n'importe quelle signature listée convient), signedPayload `{t}.{body}` par défaut, toleranceSec 300 par défaut ; secretEncoding raw (par défaut) | base64 | whsec (`whsec_<base64>` décodé)). `stripe` = hmac kv sur `stripe-signature`. Façon Outreach : { format: 'hmac', header: 'X-Outreach-Signature', headerFormat: 'kv', signedPayload: '{t}.{body}' }. Cal.com : hmac sur l'en-tête `x-cal-signature-256`. Lots : `config.splitPath` (par exemple `events`) ou un tableau racine donnent un événement par élément, `idPath` relatif à l'élément. `config.storeSample: false` : aucun exemple enregistré. URL de test `testPath` (/api/hooks/<id>/test) : signature vérifiée et exemple enregistré, aucun événement ni workflow démarré (pour écouter le prochain appel d'un fournisseur et écrire le mapping)."
+    "en": "Creates a public endpoint POST /api/hooks/<id> (`path`): signature verified with the secret `secretName` (secrets.set), then event `eventType` pushed (workflow trigger), deduplicated by the external id (`config.idPath`, default `id`). `config.dedupe`: `id` (default: a resend of the same id is dropped, response duplicate: true, no workflow), `id+hash` (dropped only if the item content is identical: an enriched resend of the same id creates a new event and starts the workflow), `none` (every call creates an event). Unique name per workspace. Formats: `stripe`, `standard` (Standard Webhooks/Svix, id = webhook-id header), `hmac` (header, algorithm sha256|sha1|sha512, encoding hex|base64, prefix e.g. `sha256=`, timestampHeader + template `{timestamp}.{body}`, idHeader; headerFormat `kv` reads a `t=<unix>,v1=<sig>[,v1=…]` header value with timestampKey (default `t`) and signatureKey (default `v1`, any listed signature matches), signedPayload default `{t}.{body}`, toleranceSec default 300; secretEncoding raw (default) | base64 | whsec (`whsec_<base64>` decoded)). `stripe` = hmac kv on `stripe-signature`. Outreach-like: { format: 'hmac', header: 'X-Outreach-Signature', headerFormat: 'kv', signedPayload: '{t}.{body}' }. Cal.com: hmac header `x-cal-signature-256`. Batches: `config.splitPath` (e.g. `events`) or a root array give one event per item, `idPath` relative to the item. `config.storeSample: false`: no sample stored. Test URL `testPath` (/api/hooks/<id>/test): same processing as `path` (sample saved, event pushed, workflow started), but the event, its record and runs are flagged test (workspace.purge_test removes them) and test dedupe ids never consume the live ones. Bodies: JSON or application/x-www-form-urlencoded (form fields, repeated keys as arrays). Every call must be HMAC-signed: a plain HTML form cannot sign, so put a signing proxy (edge function, form service) in front of it. Mapped values are validated at reception (unknown field, invalid email, unknown select option): with `config.rejectUnmapped` the call gets 422 with `invalid` [{field, value, problem}] (or `missing` for an unresolved match field), otherwise the problems are listed in the response `warnings`. While a run is active on the record, deliveries coalesce into one follow-up (older ones marked superseded, warning in errors.list); trigger `queue: 'each'` runs every delivery.",
+    "fr": "Crée un point de terminaison public POST /api/hooks/<id> (`path`) : signature vérifiée avec le secret `secretName` (secrets.set), puis événement `eventType` envoyé (déclencheur de workflow), dédoublonné par l'identifiant externe (`config.idPath`, `id` par défaut). `config.dedupe` : `id` (par défaut : un renvoi du même id est ignoré, réponse duplicate: true, aucun workflow), `id+hash` (ignoré seulement si le contenu de l'élément est identique : un renvoi enrichi du même id crée un nouvel événement et lance le workflow), `none` (chaque appel crée un événement). Nom unique par espace de travail. Formats : `stripe`, `standard` (Standard Webhooks/Svix, id = en-tête webhook-id), `hmac` (header, algorithm sha256|sha1|sha512, encoding hex|base64, prefix par exemple `sha256=`, timestampHeader + modèle `{timestamp}.{body}`, idHeader ; headerFormat `kv` lit une valeur d'en-tête `t=<unix>,v1=<sig>[,v1=…]` avec timestampKey (`t` par défaut) et signatureKey (`v1` par défaut, n'importe quelle signature listée convient), signedPayload `{t}.{body}` par défaut, toleranceSec 300 par défaut ; secretEncoding raw (par défaut) | base64 | whsec (`whsec_<base64>` décodé)). `stripe` = hmac kv sur `stripe-signature`. Type Outreach : { format: 'hmac', header: 'X-Outreach-Signature', headerFormat: 'kv', signedPayload: '{t}.{body}' }. Cal.com : hmac, en-tête `x-cal-signature-256`. Lots : `config.splitPath` (par exemple `events`) ou un tableau racine donnent un événement par élément, `idPath` relatif à l'élément. `config.storeSample: false` : aucun exemple stocké. URL de test `testPath` (/api/hooks/<id>/test) : même traitement que `path` (exemple enregistré, événement envoyé, workflow lancé), mais l'événement, son enregistrement et ses exécutions sont marqués test (workspace.purge_test les supprime) et les ids de dédoublonnage de test ne consomment jamais ceux de production. Corps : JSON ou application/x-www-form-urlencoded (champs de formulaire, clés répétées en tableaux). Chaque appel doit être signé en HMAC : un simple formulaire HTML ne peut pas signer, placez donc un proxy de signature (edge function, service de formulaires) devant. Les valeurs mappées sont validées à la réception (champ inconnu, e-mail invalide, option de select inconnue) : avec `config.rejectUnmapped`, l'appel reçoit une 422 avec `invalid` [{field, value, problem}] (ou `missing` pour un champ de match non résolu), sinon les problèmes sont listés dans les `warnings` de la réponse. Tant qu'une exécution est active sur l'enregistrement, les livraisons sont regroupées en une seule suite (les plus anciennes marquées superseded, avertissement dans errors.list) ; le déclencheur `queue: 'each'` exécute chaque livraison."
   },
   "mcp.webhooks.create.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1715,21 +1807,29 @@
     "en": "Deletes an inbound webhook (the URL stops responding).",
     "fr": "Supprime un webhook entrant (l'URL cesse de répondre)."
   },
+  "mcp.webhooks.delete.id": {
+    "en": "Webhook id or name",
+    "fr": "Identifiant ou nom du webhook"
+  },
   "mcp.webhooks.delete.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.webhooks.list": {
-    "en": "Lists the workspace inbound webhooks: `path` (production), `testPath` (test, starts nothing), last received payload (`sample`, `sampleAt`).",
-    "fr": "Liste les webhooks entrants de l'espace de travail : `path` (production), `testPath` (test, ne démarre rien), dernier contenu reçu (`sample`, `sampleAt`)."
+    "en": "Lists the workspace inbound webhooks: `path` (production), `testPath` (test: test events, records and runs, removed by workspace.purge_test), last received payload (`sample`, `sampleAt`).",
+    "fr": "Liste les webhooks entrants de l'espace de travail : `path` (production), `testPath` (test : événements, enregistrements et exécutions de test, supprimés par workspace.purge_test), dernier contenu reçu (`sample`, `sampleAt`)."
   },
   "mcp.webhooks.list.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.webhooks.test": {
-    "en": "Sends a test payload signed with the webhook secret, in test mode: checks secret and configuration, saves the payload as sample, pushes no event and starts no workflow.",
-    "fr": "Envoie un contenu de test signé avec le secret du webhook, en mode test : vérifie le secret et la configuration, enregistre le contenu comme exemple, n'envoie aucun événement et ne démarre aucun workflow."
+    "en": "Sends a test payload signed with the webhook secret, in test mode: checks secret and configuration, saves the payload as sample, pushes a test event that starts test runs and writes test records (workspace.purge_test removes them). Test dedupe ids never block the live URL.",
+    "fr": "Envoie un contenu de test signé avec le secret du webhook, en mode test : vérifie le secret et la configuration, enregistre le contenu comme exemple, envoie un événement de test qui lance des exécutions de test et écrit des enregistrements de test (workspace.purge_test les supprime). Les ids de dédoublonnage de test ne bloquent jamais l'URL de production."
+  },
+  "mcp.webhooks.test.id": {
+    "en": "Webhook id or name",
+    "fr": "Identifiant ou nom du webhook"
   },
   "mcp.webhooks.test.payload": {
     "en": "JSON sent, e.g. { id: 'evt_1' }",
@@ -1743,37 +1843,45 @@
     "en": "Updates an inbound webhook (name, eventType, secretName, full config) without changing its URL.",
     "fr": "Met à jour un webhook entrant (name, eventType, secretName, config complète) sans changer son URL."
   },
+  "mcp.webhooks.update.id": {
+    "en": "Webhook id or name",
+    "fr": "Identifiant ou nom du webhook"
+  },
   "mcp.webhooks.update.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.activate": {
-    "en": "Activates a workflow (refused if its definition is invalid): its triggers fire.",
-    "fr": "Active un workflow (refusé si sa définition est invalide) : ses déclencheurs se mettent à fonctionner."
+    "en": "Activates a workflow: its triggers fire. Promotes a staged draft (see workflows.update). Refused if the definition is invalid or if the version to activate was never tested: first run workflows.dry_run { workflow: id } with no failing path, or a test run runs.start { id, test: true } that succeeds. Also refused (missing_handover) when the workflow or any fn.* function it calls has neither a description nor a note: set one with workflows.update { id, description } / functions.update { name, description, ... } or notes.save on the entity. Use these native test modes ({{run.test}} in a test run) rather than a home-made simulation flag read from a settings object.",
+    "fr": "Active un workflow : ses déclencheurs se déclenchent. Promeut un brouillon en attente (voir workflows.update). Refusé si la définition est invalide ou si la version à activer n'a jamais été testée : lancez d'abord workflows.dry_run { workflow: id } sans chemin en échec, ou une exécution de test runs.start { id, test: true } qui réussit. Également refusé (missing_handover) quand le workflow ou une fonction fn.* qu'il appelle n'a ni description ni note : ajoutez-en une avec workflows.update { id, description } / functions.update { name, description, ... } ou notes.save sur l'entité. Utilisez ces modes de test natifs ({{run.test}} dans une exécution de test) plutôt qu'un indicateur de simulation maison lu depuis un objet de réglages."
   },
   "mcp.workflows.activate.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.activate.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.create": {
-    "en": "Creates a workflow (draft status, version 1). Definition: trigger, steps, next, entry. next[step][branch] = a step id or an array of ids (steps started in parallel). entry = steps started by the trigger (absent: the first step). Event trigger: {\"type\": \"trigger.event\", \"event\": \"<event type>\"} (`eventType` accepted). Without a join, two paths that converge run the common step twice; step `join: true`: waits for all paths and runs only once. Step options (next to input): `timeout` (\"30s\", \"5m\"; default 5m, network calls included) and `retry` { attempts (1-10, default 3), backoff (\"1s\", doubled on each attempt), continueOnFail (after the last failure, follows the error branch if connected, otherwise the first) }. `timeout` at definition level: global run deadline (\"2h\"). human.approve accepts input.timeout (\"2d\"): without a decision, expired branch if connected, otherwise failure. `concurrencyKey` at definition level: template rendered at run start (e.g. \"{{record.company_id}}\"): at most one active run per key value, later runs wait their turn (creation order), nothing is dropped. condition and switch read the record (object, recordId, condition / field) or, in value mode, any run value: condition { left: \"{{steps.x.output.y}}\", op, right }, switch { value: \"{{steps.x.output.y}}\", cases: [{ id, label, op, value }] } (filter operators: eq, neq, gt, in, contains, is_empty…). Input variables: {{record.…}}, {{event.…}} ({{event.recordId}} = record linked to the triggering event), {{steps.<id>.output.…}}, {{now}}, {{today}}, {{run.id}}, {{run.test}} (true in a test run), {{workflow.id}} (an unknown variable is reported by workflows.validate); in loop.do: {{item}}, {{index}} and all run variables (fn.* and raw-input blocks allowed). Triggers: trigger.schedule { cron, object? (without object: a single run), filter?, timezone? (IANA) }; trigger.run_failed { workflow? }: error workflow started when a run fails ({{event.runId}}, {{event.workflowName}}, {{event.error}}). Sub-workflow: block workflow.run { workflow (id or name), recordId?, event?, wait (default true: waits, ok/error branches, output = last output) }, max depth 5. `pins` { stepId: { output, branch? } }: pinned outputs replayed by dry_run and test_step.",
-    "fr": "Crée un workflow (statut brouillon, version 1). Définition : trigger, steps, next, entry. next[step][branch] = un identifiant d'étape ou un tableau d'identifiants (étapes démarrées en parallèle). entry = étapes démarrées par le déclencheur (absent : la première étape). Déclencheur sur événement : {\"type\": \"trigger.event\", \"event\": \"<event type>\"} (`eventType` accepté). Sans jointure, deux chemins qui convergent exécutent deux fois l'étape commune ; étape `join: true` : attend tous les chemins et ne s'exécute qu'une fois. Options d'étape (à côté de input) : `timeout` (\"30s\", \"5m\" ; 5m par défaut, appels réseau compris) et `retry` { attempts (1-10, 3 par défaut), backoff (\"1s\", doublé à chaque tentative), continueOnFail (après le dernier échec, suit la branche error si elle est connectée, sinon la première) }. `timeout` au niveau de la définition : échéance globale de l'exécution (\"2h\"). human.approve accepte input.timeout (\"2d\") : sans décision, branche expired si elle est connectée, sinon échec. `concurrencyKey` au niveau de la définition : gabarit rendu au démarrage de l'exécution (par exemple \"{{record.company_id}}\") : au plus une exécution active par valeur de clé, les suivantes attendent leur tour (ordre de création), rien n'est abandonné. condition et switch lisent l'enregistrement (object, recordId, condition / field) ou, en mode valeur, n'importe quelle valeur de l'exécution : condition { left: \"{{steps.x.output.y}}\", op, right }, switch { value: \"{{steps.x.output.y}}\", cases: [{ id, label, op, value }] } (opérateurs de filtre : eq, neq, gt, in, contains, is_empty…). Variables d'entrée : {{record.…}}, {{event.…}} ({{event.recordId}} = enregistrement lié à l'événement déclencheur), {{steps.<id>.output.…}}, {{now}}, {{today}}, {{run.id}}, {{run.test}} (true dans une exécution de test), {{workflow.id}} (une variable inconnue est signalée par workflows.validate) ; dans loop.do : {{item}}, {{index}} et toutes les variables de l'exécution (blocs fn.* et à entrée brute autorisés). Déclencheurs : trigger.schedule { cron, object? (sans object : une seule exécution), filter?, timezone? (IANA) } ; trigger.run_failed { workflow? } : workflow d'erreur démarré quand une exécution échoue ({{event.runId}}, {{event.workflowName}}, {{event.error}}). Sous-workflow : bloc workflow.run { workflow (id ou nom), recordId?, event?, wait (true par défaut : attend, branches ok/error, output = dernière sortie) }, profondeur maximale 5. `pins` { stepId: { output, branch? } } : sorties épinglées rejouées par dry_run et test_step."
+    "en": "Creates a workflow (draft status, version 1). Definition: trigger, steps, next, entry. next[step][branch] = a step id or an array of ids (steps started in parallel). entry = steps started by the trigger (absent: the first step). Event trigger: {\"type\": \"trigger.event\", \"event\": \"<event type>\"} (`eventType` accepted). Without a join, two paths that converge run the common step twice; step `join: true`: waits for all paths and runs only once. Step options (next to input): `timeout` (\"30s\", \"5m\"; default 5m, network calls included) and `retry` { attempts (1-10, default 3), backoff (\"1s\", doubled on each attempt), continueOnFail (after the last failure the step outputs { error } and the run continues: on the error branch if connected, otherwise on the first branch of the block, usually ok) }. `timeout` at definition level: global run deadline (\"2h\"). human.approve accepts input.timeout (\"2d\"): without a decision, expired branch if connected, otherwise failure. `concurrencyKey` at definition level: template rendered at run start (e.g. \"{{record.company_id}}\"): at most one active run per key value, later runs wait their turn (creation order), nothing is dropped. condition and switch read the record (object, recordId, condition / field) or, in value mode, any run value: condition { left: \"{{steps.x.output.y}}\", op, right }, switch { value: \"{{steps.x.output.y}}\", cases: [{ id, label, op, value }] } (filter operators: eq, neq, gt, in, contains, is_empty…). Input variables: {{record.…}}, {{event.…}} ({{event.recordId}} = record linked to the triggering event), {{steps.<id>.output.…}}, {{now}}, {{today}}, {{run.id}}, {{run.test}} (true in a test run), {{workflow.id}} (an unknown variable is reported by workflows.validate); in loop.do: {{item}}, {{index}} and all run variables (fn.* and raw-input blocks allowed). Triggers: trigger.schedule { cron, object? (without object: a single run), filter?, timezone? (IANA) }; trigger.run_failed { workflow? }: error workflow started when a run fails ({{event.runId}}, {{event.workflowName}}, {{event.error}}). Sub-workflow: block workflow.run { workflow (id or name), recordId?, event?, wait (default true: waits, ok/error branches, output = last output) }, max depth 5. `pins` { stepId: { output, branch? } }: pinned outputs replayed by dry_run and test_step.",
+    "fr": "Crée un workflow (statut brouillon, version 1). Définition : trigger, steps, next, entry. next[step][branch] = un id d'étape ou un tableau d'ids (étapes lancées en parallèle). entry = étapes lancées par le déclencheur (absent : la première étape). Déclencheur d'événement : {\"type\": \"trigger.event\", \"event\": \"<event type>\"} (`eventType` accepté). Sans jointure, deux chemins qui convergent exécutent deux fois l'étape commune ; étape `join: true` : attend tous les chemins et ne s'exécute qu'une fois. Options d'étape (à côté de input) : `timeout` (\"30s\", \"5m\" ; 5m par défaut, appels réseau inclus) et `retry` { attempts (1-10, 3 par défaut), backoff (\"1s\", doublé à chaque tentative), continueOnFail (après le dernier échec, l'étape renvoie { error } et l'exécution continue : sur la branche error si elle est connectée, sinon sur la première branche du bloc, en général ok) }. `timeout` au niveau de la définition : échéance globale de l'exécution (\"2h\"). human.approve accepte input.timeout (\"2d\") : sans décision, branche expired si elle est connectée, sinon échec. `concurrencyKey` au niveau de la définition : modèle rendu au démarrage de l'exécution (par exemple \"{{record.company_id}}\") : au plus une exécution active par valeur de clé, les suivantes attendent leur tour (ordre de création), rien n'est abandonné. condition et switch lisent l'enregistrement (object, recordId, condition / field) ou, en mode valeur, n'importe quelle valeur de l'exécution : condition { left: \"{{steps.x.output.y}}\", op, right }, switch { value: \"{{steps.x.output.y}}\", cases: [{ id, label, op, value }] } (opérateurs de filtre : eq, neq, gt, in, contains, is_empty…). Variables d'entrée : {{record.…}}, {{event.…}} ({{event.recordId}} = enregistrement lié à l'événement déclencheur), {{steps.<id>.output.…}}, {{now}}, {{today}}, {{run.id}}, {{run.test}} (true dans une exécution de test), {{workflow.id}} (une variable inconnue est signalée par workflows.validate) ; dans loop.do : {{item}}, {{index}} et toutes les variables de l'exécution (blocs fn.* et à entrée brute autorisés). Déclencheurs : trigger.schedule { cron, object? (sans object : une seule exécution), filter?, timezone? (IANA) } ; trigger.run_failed { workflow? } : workflow d'erreur lancé quand une exécution échoue ({{event.runId}}, {{event.workflowName}}, {{event.error}}). Sous-workflow : bloc workflow.run { workflow (id ou nom), recordId?, event?, wait (true par défaut : attend, branches ok/error, sortie = dernière sortie) }, profondeur max 5. `pins` { stepId: { output, branch? } } : sorties épinglées rejouées par dry_run et test_step."
+  },
+  "mcp.workflows.create.description": {
+    "en": "One-line handover summary: what the workflow does and for whom. A description or a note (notes.save) is required before workflows.activate.",
+    "fr": "Résumé de passation en une ligne : ce que fait le workflow et pour qui. Une description ou une note (notes.save) est requise avant workflows.activate."
   },
   "mcp.workflows.create.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.deactivate": {
-    "en": "Pauses a workflow: its triggers no longer fire and its running runs are cancelled at their next step.",
-    "fr": "Met un workflow en pause : ses déclencheurs ne fonctionnent plus et ses exécutions en cours sont annulées à leur prochaine étape."
+    "en": "Pauses a workflow: its triggers no longer fire. Runs already in flight are not cancelled: they finish on the version they were pinned to (runs.cancel to stop one).",
+    "fr": "Met un workflow en pause : ses déclencheurs ne se déclenchent plus. Les exécutions en cours ne sont pas annulées : elles se terminent sur la version à laquelle elles sont rattachées (runs.cancel pour en arrêter une)."
   },
   "mcp.workflows.deactivate.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.deactivate.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1784,30 +1892,54 @@
     "fr": "Supprime un workflow, ses versions et tout son historique d'exécutions. Irréversible : confirm: true requis (workflows.deactivate suffit pour l'arrêter)."
   },
   "mcp.workflows.delete.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.delete.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.dry_run": {
-    "en": "Runs a definition without ever writing anything: writes, sends, external calls, loops and functions with network or 'write' permissions are simulated (first branch, null output); reads are real. AI blocks (ai.*) simulated by default, real and billed only with ai: true. One run per record in `records`; without records, a single run without a record (useful for a workflow triggered by an event or webhook); `event` = payload of the triggering event ({{event.…}}). Pinned outputs (`definition.pins[stepId] = { output, branch? }`) replayed instead of running the step. A `join: true` step runs once, after the other paths. Returns per run the paths taken (`paths`, one per parallel execution branch; `path`: all steps flattened), with for each step input, output, branch and reason.",
-    "fr": "Exécute une définition sans jamais rien écrire : écritures, envois, appels externes, boucles et fonctions ayant des permissions réseau ou 'write' sont simulés (première branche, sortie null) ; les lectures sont réelles. Les blocs d'IA (ai.*) sont simulés par défaut, réels et facturés seulement avec ai: true. Une exécution par enregistrement de `records` ; sans enregistrements, une seule exécution sans enregistrement (utile pour un workflow déclenché par un événement ou un webhook) ; `event` = contenu de l'événement déclencheur ({{event.…}}). Les sorties épinglées (`definition.pins[stepId] = { output, branch? }`) sont rejouées au lieu d'exécuter l'étape. Une étape `join: true` s'exécute une fois, après les autres chemins. Renvoie pour chaque exécution les chemins suivis (`paths`, un par branche d'exécution parallèle ; `path` : toutes les étapes à plat), avec pour chaque étape l'entrée, la sortie, la branche et la raison."
+    "en": "Runs a definition (or, with `workflow`, a saved workflow: `version`, else its staged draft, else its live version; or `workflow` + `definition` to test a definition before saving it) without ever writing anything: writes, sends, external calls, loops and functions with network or 'write' permissions are simulated (first branch, null output); reads are real. AI blocks (ai.*) simulated by default, real and billed only with ai: true. One run per record in `records`; a record given as { id, pins } runs with its own pins merged over definition.pins (one call then covers every human.approve decision or switch branch). `events`: one run per payload. Without records: trigger.webhook uses the webhook's stored sample (or `event`, which must have the sample's shape), applies the mapping and runs on a synthetic record ({{record.id}} resolves, nothing is written); trigger.schedule on an object runs on up to 5 records matching its filter (none: tested false with `skipped`); otherwise a single run without a record. `event` = payload of the triggering event ({{event.…}}); trigger.event without `event`, `events` or `records` is refused (pass a payload). fn.* steps without network access run for real with record and event writes simulated (listed in the step `writes`, like functions.test { dryRun: true }); functions with network access are simulated. A simulated event.emit returns { eventId: 'dry', id: 'dry', duplicate: false }. A step needing a missing secret fails, or takes its error branch with retry.continueOnFail (as validate reports). stop.* steps (reached or pinned) end the path as an expected outcome. A condition branch declared empty (`false: []`) is a deliberate end: a warning, not a blocker. Simulated record.upsert / record.create return a synthetic record. A failure caused by a simulated null output carries a `hint` (pin it); `warnings` lists {{record.*}} refs that render empty. Pinned outputs (`definition.pins[stepId] = { output, branch? }`) replayed instead of running the step. A `join: true` step runs once, after the other paths. Returns per run the paths taken (`paths`, one per parallel execution branch; `path`: all steps flattened), with for each step input, output, branch and reason. Each run carries `coverage` { ran, total, unreached } and `untested` when it stopped at its first condition with nothing after it. `pins[stepId] = { branch: 'approved' }` drives a human.approve step (a path stopping there carries a `hint`); `pins[stepId] = { error: '...' }` forces the step to fail (error branch). ai: true with a failing AI call follows retry.continueOnFail like a real run. `warnings` also lists empty {{event.*}} / {{steps.*}} refs, {{run.*}} refs (null in a dry run) and, for trigger.event, an `event` whose shape differs from the latest received event (e.g. wrapped in { payload }). Without `workflow`: an array of runs, each with `validationErrors` when the definition is invalid. With `workflow`: returns { version, liveVersion, tested, blocking?, coverage, unreachedWrites, next?, results }; coverage and unreachedWrites add up across every clean dry run and succeeded test run of the same definition (pins and layout ignored, so a dry run with an inline definition plus pins counts for the saved version); tested = valid definition, no failing or skipped run, every side-effect step reached by some run, and not every run stopped at its first condition; otherwise `blocking` lists why (workflows.activate repeats it). tested unlocks workflows.activate for that version (activate promotes a tested draft).",
+    "fr": "Exécute une définition (ou, avec `workflow`, un workflow enregistré : `version`, sinon son brouillon en attente, sinon sa version en production ; ou `workflow` + `definition` pour tester une définition avant de l'enregistrer) sans jamais rien écrire : les écritures, envois, appels externes, boucles et fonctions avec des permissions réseau ou 'write' sont simulés (première branche, sortie null) ; les lectures sont réelles. Les blocs d'IA (ai.*) sont simulés par défaut, réels et facturés seulement avec ai: true. Une exécution par enregistrement de `records` ; un enregistrement donné sous la forme { id, pins } s'exécute avec ses propres pins fusionnés par-dessus definition.pins (un seul appel couvre alors chaque décision human.approve ou branche de switch). `events` : une exécution par contenu. Sans records : trigger.webhook utilise l'exemple stocké du webhook (ou `event`, qui doit avoir la forme de l'exemple), applique le mapping et s'exécute sur un enregistrement synthétique ({{record.id}} se résout, rien n'est écrit) ; trigger.schedule sur un objet s'exécute sur jusqu'à 5 enregistrements correspondant à son filtre (aucun : testé false avec `skipped`) ; sinon une seule exécution sans enregistrement. `event` = contenu de l'événement déclencheur ({{event.…}}) ; trigger.event sans `event`, `events` ni `records` est refusé (passez un contenu). Les étapes fn.* sans accès réseau s'exécutent réellement, avec les écritures d'enregistrements et d'événements simulées (listées dans `writes` de l'étape, comme functions.test { dryRun: true }) ; les fonctions avec accès réseau sont simulées. Un event.emit simulé renvoie { eventId: 'dry', id: 'dry', duplicate: false }. Une étape qui requiert un secret manquant échoue, ou prend sa branche error avec retry.continueOnFail (comme le signale validate). Les étapes stop.* (atteintes ou épinglées) terminent le chemin comme une issue attendue. Une branche de condition déclarée vide (`false: []`) est une fin voulue : un avertissement, pas un blocage. record.upsert / record.create simulés renvoient un enregistrement synthétique. Un échec causé par une sortie null simulée porte un `hint` (épinglez-la) ; `warnings` liste les références {{record.*}} qui se rendent vides. Les sorties épinglées (`definition.pins[stepId] = { output, branch? }`) sont rejouées au lieu d'exécuter l'étape. Une étape `join: true` s'exécute une fois, après les autres chemins. Renvoie pour chaque exécution les chemins suivis (`paths`, un par branche d'exécution parallèle ; `path` : toutes les étapes à plat), avec pour chaque étape l'entrée, la sortie, la branche et la raison. Chaque exécution porte `coverage` { ran, total, unreached } et `untested` quand elle s'est arrêtée à sa première condition sans rien après. `pins[stepId] = { branch: 'approved' }` pilote une étape human.approve (un chemin qui s'y arrête porte un `hint`) ; `pins[stepId] = { error: '...' }` force l'échec de l'étape (branche error). ai: true avec un appel d'IA en échec suit retry.continueOnFail comme une exécution réelle. `warnings` liste aussi les références {{event.*}} / {{steps.*}} vides, les références {{run.*}} (null en dry run) et, pour trigger.event, un `event` dont la forme diffère du dernier événement reçu (par exemple enveloppé dans { payload }). Sans `workflow` : un tableau d'exécutions, chacune avec `validationErrors` quand la définition est invalide. Avec `workflow` : renvoie { version, liveVersion, tested, blocking?, coverage, unreachedWrites, next?, results } ; coverage et unreachedWrites se cumulent sur tous les dry runs propres et les exécutions de test réussies de la même définition (pins et disposition ignorés, donc un dry run avec une définition en ligne plus des pins compte pour la version enregistrée) ; tested = définition valide, aucune exécution en échec ou ignorée, chaque étape à effet de bord atteinte par au moins une exécution, et toutes les exécutions ne se sont pas arrêtées à leur première condition ; sinon `blocking` en liste les raisons (workflows.activate les répète). tested débloque workflows.activate pour cette version (activate promeut un brouillon testé)."
   },
   "mcp.workflows.dry_run.ai": {
     "en": "true: really runs the AI blocks (paid)",
     "fr": "true : exécute réellement les blocs d'IA (payant)"
   },
+  "mcp.workflows.dry_run.definition": {
+    "en": "Definition to run; with `workflow`, tested for that workflow (a later workflows.update with the same definition goes live directly)",
+    "fr": "Définition à exécuter ; avec `workflow`, testée pour ce workflow (un workflows.update ultérieur avec la même définition passe directement en production)"
+  },
   "mcp.workflows.dry_run.event": {
     "en": "Payload of the triggering event",
     "fr": "Contenu de l'événement déclencheur"
   },
+  "mcp.workflows.dry_run.events": {
+    "en": "Several event payloads: one run per payload",
+    "fr": "Plusieurs contenus d'événement : une exécution par contenu"
+  },
   "mcp.workflows.dry_run.records": {
-    "en": "Record ids (optional)",
-    "fr": "Identifiants d'enregistrements (facultatif)"
+    "en": "Record ids, or { id, pins } to run that record with its own pins (e.g. { a: { branch: 'rejected' } })",
+    "fr": "Identifiants d'enregistrements, ou { id, pins } pour exécuter cet enregistrement avec ses propres pins (par exemple { a: { branch: 'rejected' } })"
+  },
+  "mcp.workflows.dry_run.version": {
+    "en": "With `workflow`: version to test (default: staged draft, else live)",
+    "fr": "Avec `workflow` : version à tester (par défaut : brouillon en attente, sinon version en production)"
+  },
+  "mcp.workflows.dry_run.workflow": {
+    "en": "Saved workflow id or name: runs a version of it and records the test",
+    "fr": "Identifiant ou nom du workflow enregistré : exécute une de ses versions et enregistre le test"
   },
   "mcp.workflows.dry_run.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
+  },
+  "mcp.workflows.examples": {
+    "en": "Reference workflows (inbound-lead, company-enrichment, weekly-digest). Without `name`: list {name, description}. With `name`: the full set (secrets, objects, webhooks, functions, workflow definition) to create in that order with secrets.set, objects.create, webhooks.create, functions.save and workflows.create. Adapt slugs, field keys and domains to the workspace.",
+    "fr": "Workflows de référence (inbound-lead, company-enrichment, weekly-digest). Sans `name` : liste {name, description}. Avec `name` : l'ensemble complet (secrets, objets, webhooks, fonctions, définition du workflow) à créer dans cet ordre avec secrets.set, objects.create, webhooks.create, functions.save et workflows.create. Adaptez les slugs, les clés de champs et les domaines à l'espace de travail."
+  },
+  "mcp.workflows.examples.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
@@ -1816,10 +1948,18 @@
     "fr": "Lit un workflow et la définition de sa version courante."
   },
   "mcp.workflows.get.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.get.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
+  },
+  "mcp.workflows.guide": {
+    "en": "Workflow and function guide, to read before building a workflow: native block versus function, one function = one job under 10 s, record or webhook triggers instead of polling crons, errors fail the run, declared input/output schemas, explicit domains, test runs instead of simulation flags, naming conventions.",
+    "fr": "Guide des workflows et des fonctions, à lire avant de construire un workflow : bloc natif ou fonction, une fonction = une tâche de moins de 10 s, déclencheurs sur enregistrement ou webhook plutôt que des crons qui interrogent en boucle, les erreurs font échouer l'exécution, schémas d'entrée et de sortie déclarés, domaines explicites, exécutions de test plutôt que des indicateurs de simulation, conventions de nommage."
+  },
+  "mcp.workflows.guide.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
@@ -1836,48 +1976,60 @@
     "fr": "Restaure une version précédente (crée une nouvelle version avec sa définition)."
   },
   "mcp.workflows.restore.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.restore.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.run_manual": {
-    "en": "trigger.manual: starts a workflow on a record or a selection of records (no record = one run without a record). Records that already have an active run are skipped.",
-    "fr": "trigger.manual : démarre un workflow sur un enregistrement ou une sélection d'enregistrements (aucun enregistrement = une exécution sans enregistrement). Les enregistrements qui ont déjà une exécution active sont ignorés."
+    "en": "trigger.manual: starts a workflow on a record or a selection of records (no record = one run without a record). Records that already have an active run are skipped. test: true flags the runs as test (deleted by workspace.purge_test).",
+    "fr": "trigger.manual : démarre un workflow sur un enregistrement ou une sélection d'enregistrements (sans enregistrement = une exécution sans enregistrement). Les enregistrements qui ont déjà une exécution active sont ignorés. test: true marque les exécutions comme test (supprimées par workspace.purge_test)."
   },
   "mcp.workflows.run_manual.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.run_manual.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.test_step": {
-    "en": "Tests a single step of a definition: `input` provided (otherwise the definition's, templates rendered), context `recordId` and/or `event`, outputs of previous steps via `steps` { stepId: output } (otherwise pinned outputs `definition.pins`). Side effects simulated unless `live: true` (real execution: writes, sends, paid AI). Returns rendered input, branch, output.",
-    "fr": "Teste une seule étape d'une définition : `input` fourni (sinon celui de la définition, gabarits rendus), contexte `recordId` et/ou `event`, sorties des étapes précédentes via `steps` { stepId: output } (sinon les sorties épinglées `definition.pins`). Effets de bord simulés sauf avec `live: true` (exécution réelle : écritures, envois, IA payante). Renvoie l'entrée rendue, la branche et la sortie."
+    "en": "Tests a single step of a `definition`, or of a saved `workflow` (id or name: its staged draft, else its live version): `input` provided (otherwise the definition's, templates rendered), context `recordId` and/or `event`, outputs of previous steps via `steps` { stepId: output } (otherwise pinned outputs `definition.pins`). Side effects simulated unless `live: true` (real execution: writes, sends, paid AI, run as a test so records and events it creates are flagged isTest and removed by workspace.purge_test). Returns rendered input, branch, output, warnings.",
+    "fr": "Teste une seule étape d'une `definition`, ou d'un `workflow` enregistré (id ou nom : son brouillon en attente, sinon sa version en production) : `input` fourni (sinon celui de la définition, modèles rendus), contexte `recordId` et/ou `event`, sorties des étapes précédentes via `steps` { stepId: output } (sinon les sorties épinglées `definition.pins`). Effets de bord simulés sauf avec `live: true` (exécution réelle : écritures, envois, IA payante, lancée comme test, donc les enregistrements et événements créés sont marqués isTest et supprimés par workspace.purge_test). Renvoie l'entrée rendue, la branche, la sortie et les avertissements."
+  },
+  "mcp.workflows.test_step.workflow": {
+    "en": "Saved workflow id or name, instead of `definition`",
+    "fr": "Identifiant ou nom du workflow enregistré, au lieu de `definition`"
   },
   "mcp.workflows.test_step.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.update": {
-    "en": "Updates a workflow. A new definition creates a new version.",
-    "fr": "Met à jour un workflow. Une nouvelle définition crée une nouvelle version."
+    "en": "Updates a workflow (id or name). A new definition creates a new version; the result carries `errors`, `warnings` (validation) and `lint`. On an active workflow, an untested definition is staged as a draft (`draftVersion`, `staged: true`) while the live version keeps running: run workflows.dry_run { workflow: id, version: draftVersion } then workflows.activate promotes it. A definition already tested with workflows.dry_run { workflow, definition } goes live directly.",
+    "fr": "Met à jour un workflow (id ou nom). Une nouvelle définition crée une nouvelle version ; le résultat contient `errors`, `warnings` (validation) et `lint`. Sur un workflow actif, une définition non testée est mise en attente comme brouillon (`draftVersion`, `staged: true`) pendant que la version en production continue de tourner : lancez workflows.dry_run { workflow: id, version: draftVersion } puis workflows.activate la promeut. Une définition déjà testée avec workflows.dry_run { workflow, definition } passe directement en production."
+  },
+  "mcp.workflows.update.description": {
+    "en": "One-line handover summary: what the workflow does and for whom. A description or a note (notes.save) is required before workflows.activate.",
+    "fr": "Résumé de passation en une ligne : ce que fait le workflow et pour qui. Une description ou une note (notes.save) est requise avant workflows.activate."
   },
   "mcp.workflows.update.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.update.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workflows.validate": {
-    "en": "Validates a definition: unconnected steps, branches, block inputs, conditions, fn.<name> inputs (required fields of the inputSchema, {{steps.x.output.y}} and {{record.y}} refs to declared fields). Returns { errors, warnings }: errors empty = valid; warnings = non-blocking (refs that cannot be checked before the run, such as {{event.…}}).",
-    "fr": "Valide une définition : étapes non connectées, branches, entrées des blocs, conditions, entrées fn.<name> (champs requis de l'inputSchema, références {{steps.x.output.y}} et {{record.y}} vers des champs déclarés). Renvoie { errors, warnings } : errors vide = valide ; warnings = non bloquants (références impossibles à vérifier avant l'exécution, comme {{event.…}})."
+    "en": "Validates a definition: unconnected steps, branches, block inputs, conditions, fn.<name> inputs (required fields of the inputSchema, {{steps.x.output.y}} and {{record.y}} refs to declared fields). Returns { errors, warnings }: errors empty = valid; warnings = non-blocking (refs that cannot be checked before the run, such as {{event.…}}); lint = workspace standards ({ code, path, message, hint }), also returned by workflows.create/update.",
+    "fr": "Valide une définition : étapes non connectées, branches, entrées des blocs, conditions, entrées des fn.<name> (champs requis de l'inputSchema, références {{steps.x.output.y}} et {{record.y}} vers des champs déclarés). Renvoie { errors, warnings } : errors vide = valide ; warnings = non bloquants (références impossibles à vérifier avant l'exécution, comme {{event.…}}) ; lint = standards de l'espace de travail ({ code, path, message, hint }), aussi renvoyé par workflows.create/update."
+  },
+  "mcp.workflows.validate.id": {
+    "en": "Stored workflow (id or name) to validate: its staged draft, otherwise its live version",
+    "fr": "Workflow enregistré (id ou nom) à valider : son brouillon en attente, sinon sa version en production"
   },
   "mcp.workflows.validate.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -1888,28 +2040,44 @@
     "fr": "Liste les versions (immuables) d'un workflow."
   },
   "mcp.workflows.versions.id": {
-    "en": "Workflow id",
-    "fr": "Identifiant du workflow"
+    "en": "Workflow id or name",
+    "fr": "Identifiant ou nom du workflow"
   },
   "mcp.workflows.versions.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
+  "mcp.workspace.dependencies": {
+    "en": "Generated dependency map (static analysis of workflow definitions, function code and published pages, no input needed). `entity`: `object.field` (e.g. leads.status) returns its writers and readers; `object` (slug) its fields and users; `workflow:<name>` its trigger, steps, objects/fields touched, functions and external domains; `function:<name>` or `page:<name>` the fields they touch. Without entity: the whole map. References: workflow:<name>#<step> (#trigger = the trigger), function:<name>, page:<name>. Keys built at runtime are not detected.",
+    "fr": "Carte des dépendances générée (analyse statique des définitions de workflows, du code des fonctions et des pages publiées, aucune entrée requise). `entity` : `object.field` (par exemple leads.status) renvoie ses rédacteurs et lecteurs ; `object` (slug) ses champs et ses utilisateurs ; `workflow:<name>` son déclencheur, ses étapes, les objets et champs touchés, les fonctions et les domaines externes ; `function:<name>` ou `page:<name>` les champs qu'ils touchent. Sans entity : la carte complète. Références : workflow:<name>#<step> (#trigger = le déclencheur), function:<name>, page:<name>. Les clés construites à l'exécution ne sont pas détectées."
+  },
+  "mcp.workspace.dependencies.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : espace de travail actif)"
+  },
   "mcp.workspace.describe": {
-    "en": "The whole workspace in one call: databases > objects (fields, record count), workflows (trigger, steps, status), functions (schemas, permissions, limits), webhooks, pages, secret names, SQL views readable by query.sql (name, columns, types), counters (records, events, active runs, open errors). Call it first to discover a workspace.",
-    "fr": "Tout l'espace de travail en un seul appel : bases de données > objets (champs, nombre d'enregistrements), workflows (déclencheur, étapes, statut), fonctions (schémas, permissions, limites), webhooks, pages, noms des secrets, vues SQL lisibles par query.sql (nom, colonnes, types), compteurs (enregistrements, événements, exécutions actives, erreurs ouvertes). Appelez-le en premier pour découvrir un espace de travail."
+    "en": "The whole workspace in one call: databases > objects (fields, record count), workflows (trigger, steps, status), functions (schemas, permissions, limits), webhooks, pages, secret names, SQL views readable by query.sql (name, columns, types), counters (records, events, active runs, open errors), note titles per entity (notes: id, title, stale; bodies via notes.get), and a generated dependency map: per workflow the objects/fields it reads and writes, functions called and external domains; `dependencies` maps each object field (`object.field`) to its writers and readers (workflow:<name>#<step>, function:<name>, page:<name>), from static analysis of workflow definitions, function code and published pages. Call it first to discover a workspace.",
+    "fr": "Tout l'espace de travail en un appel : bases de données > objets (champs, nombre d'enregistrements), workflows (déclencheur, étapes, statut), fonctions (schémas, permissions, limites), webhooks, pages, noms des secrets, vues SQL lisibles par query.sql (nom, colonnes, types), compteurs (enregistrements, événements, exécutions actives, erreurs ouvertes), titres des notes par entité (notes : id, title, stale ; contenus via notes.get), et une carte des dépendances générée : pour chaque workflow, les objets et champs qu'il lit et écrit, les fonctions appelées et les domaines externes ; `dependencies` associe chaque champ d'objet (`object.field`) à ses rédacteurs et lecteurs (workflow:<name>#<step>, function:<name>, page:<name>), par analyse statique des définitions de workflows, du code des fonctions et des pages publiées. À appeler en premier pour découvrir un espace de travail."
   },
   "mcp.workspace.describe.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workspace.purge_test": {
-    "en": "Deletes test data (created with test: true): records (trash then purge, relations removed), finished events and runs (a still-active run is kept: runs.cancel first). dryRun: true returns the counts without deleting anything; otherwise confirm: true required. hasMore: call again for the next batch.",
-    "fr": "Supprime les données de test (créées avec test: true) : enregistrements (corbeille puis purge, relations retirées), événements et exécutions terminées (une exécution encore active est conservée : runs.cancel d'abord). dryRun: true renvoie les compteurs sans rien supprimer ; sinon confirm: true requis. hasMore : rappelez pour le lot suivant."
+    "en": "Deletes test data (created with test: true): records (trash then purge, relations removed), finished events and runs (a still-active run is kept: runs.cancel first). dryRun: true returns the counts without deleting anything; otherwise confirm: true required. hasMore: call again for the next batch. A test record updated without test: true is adopted as live (promoted) and no longer purged here.",
+    "fr": "Supprime les données de test (créées avec test: true) : enregistrements (corbeille puis purge, relations retirées), événements et exécutions terminés (une exécution encore active est conservée : runs.cancel d'abord). dryRun: true renvoie les décomptes sans rien supprimer ; sinon confirm: true est requis. hasMore : rappelez pour le lot suivant. Un enregistrement de test mis à jour sans test: true est adopté comme réel (promu) et n'est plus purgé ici."
   },
   "mcp.workspace.purge_test.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
+  },
+  "mcp.workspace.settings": {
+    "en": "Workspace settings: `allowedDomains` (hostnames that http and other external blocks may call; empty = none), MCP server names, `lintStrict` (lint warnings block saves). Read it before adding an http block to an unknown domain; changing it is done by an admin in the UI (hand that step back).",
+    "fr": "Réglages de l'espace de travail : `allowedDomains` (noms d'hôte que les blocs http et autres blocs externes peuvent appeler ; vide = aucun), noms des serveurs MCP, `lintStrict` (les avertissements lint bloquent l'enregistrement). Lisez-les avant d'ajouter un bloc http vers un domaine inconnu ; leur modification se fait par un admin dans l'interface (renvoyez-lui cette étape)."
+  },
+  "mcp.workspace.settings.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : espace de travail actif)"
   },
   "mcp.workspaces.ai_budget": {
     "en": "Monthly AI budget of the workspace (admin scope): USD cap, spend this month, exhausted or not.",
@@ -1956,8 +2124,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.workspaces.use": {
-    "en": "Sets the default workspace for this client's next calls.",
-    "fr": "Définit l'espace de travail par défaut pour les prochains appels de ce client."
+    "en": "Sets the default workspace for the next calls of this MCP session. Without an MCP session nothing is persisted: pass `workspace` on every call.",
+    "fr": "Définit l'espace de travail par défaut pour les prochains appels de cette session MCP. Sans session MCP, rien n'est conservé : passez `workspace` à chaque appel."
   },
   "mcp.workspaces.use.workspace": {
     "en": "Workspace id or name",
@@ -2000,8 +2168,8 @@
     "fr": "Agent IA"
   },
   "node.condition": {
-    "en": "Checks one or more rules on the record (relations included), or compares any run value ({ left: \"{{steps.x.output.y}}\", op, right }): continues on Yes if true, otherwise on No.",
-    "fr": "Vérifie une ou plusieurs règles sur l'enregistrement (relations comprises), ou compare n'importe quelle valeur de l'exécution ({ left: \"{{steps.x.output.y}}\", op, right }) : continue sur Oui si c'est vrai, sinon sur Non."
+    "en": "Checks one or more rules on the record (relations included), or compares any run value ({ left: \"{{steps.x.output.y}}\", op, right }; op regex takes flags: \"i\" or caseInsensitive: true): continues on Yes if true, otherwise on No.",
+    "fr": "Vérifie une ou plusieurs règles sur l'enregistrement (relations incluses), ou compare n'importe quelle valeur de l'exécution ({ left: \"{{steps.x.output.y}}\", op, right } ; l'opérateur regex accepte des flags : \"i\" ou caseInsensitive: true) : continue sur Oui si c'est vrai, sinon sur Non."
   },
   "node.condition.label": {
     "en": "Condition (yes / no)",
@@ -2112,8 +2280,8 @@
     "fr": "Trier une liste"
   },
   "node.loop": {
-    "en": "Repeats a sequence of steps for each item of a list.",
-    "fr": "Répète une suite d'étapes pour chaque élément d'une liste."
+    "en": "Repeats the steps of `do` for each item of `items`. Inside `do`: {{item}} (current item, e.g. {{item.id}} or {{item.data.email}} for a record), {{index}} (0-based) and {{steps.<id>.output}} of the iteration. Dedupe example: items \"{{steps.dupes.output.records}}\", do [{ id: \"merge\", type: \"record.merge\", input: { keep: \"{{record.id}}\", merge: [\"{{item.id}}\"] } }]. After the loop: {{steps.<loop id>.output.results}}.",
+    "fr": "Répète les étapes de `do` pour chaque élément de `items`. Dans `do` : {{item}} (élément courant, par exemple {{item.id}} ou {{item.data.email}} pour un enregistrement), {{index}} (à partir de 0) et {{steps.<id>.output}} de l'itération. Exemple de dédoublonnage : items \"{{steps.dupes.output.records}}\", do [{ id: \"merge\", type: \"record.merge\", input: { keep: \"{{record.id}}\", merge: [\"{{item.id}}\"] } }]. Après la boucle : {{steps.<loop id>.output.results}}."
   },
   "node.loop.label": {
     "en": "Loop",
@@ -2388,8 +2556,8 @@
     "fr": "Arrêter avec une erreur"
   },
   "node.switch": {
-    "en": "Routes to a branch based on a record field's value, or on any run value ({ value: \"{{steps.x.output.y}}\", cases }): one case per value, then Otherwise.",
-    "fr": "Oriente vers une branche selon la valeur d'un champ de l'enregistrement, ou selon n'importe quelle valeur de l'exécution ({ value: \"{{steps.x.output.y}}\", cases }) : un cas par valeur, puis Sinon."
+    "en": "Routes to a branch based on a record field's value, or on any run value ({ value: \"{{steps.x.output.y}}\", cases }): one case per value. No match takes the branch named `else` (shown as Otherwise in the editor; never `default` or `otherwise`).",
+    "fr": "Oriente vers une branche selon la valeur d'un champ de l'enregistrement, ou selon n'importe quelle valeur de l'exécution ({ value: \"{{steps.x.output.y}}\", cases }) : un cas par valeur. Sans correspondance, la branche nommée `else` est prise (affichée Sinon dans l'éditeur ; jamais `default` ni `otherwise`)."
   },
   "node.switch.label": {
     "en": "Switch",

@@ -16,7 +16,7 @@ Funnel: number of distinct records that received each event type, in the given o
 
 ## events.list
 
-Workspace events. With only `recordId`: chronological timeline of that record (array). Otherwise filters `type`, `recordId`, `from`/`to` (ISO, event date), newest to oldest, paginated: returns \{ items, hasMore, nextCursor \}; next page with `cursor` = nextCursor.
+Workspace events, always \{ items, hasMore, nextCursor \}. With only `recordId`: chronological timeline of that record (single page). Otherwise filters `type`, `recordId`, `from`/`to` (ISO, event date), newest to oldest, paginated; next page with `cursor` = nextCursor.
 
 | Name        | Type    | Required | Description                                      |
 | ----------- | ------- | -------- | ------------------------------------------------ |

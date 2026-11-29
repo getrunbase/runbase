@@ -16,7 +16,7 @@
     "produces": "Produit l'événement <code>{event}</code>, signé avec l'identifiant <code>{secret}</code>.",
     "url": "Adresse à donner à l'outil",
     "copyUrl": "Copier l'URL",
-    "testUrl": "Adresse de test (n'exécute rien)",
+    "testUrl": "Adresse de test (exécutions de test uniquement)",
     "copyTestUrl": "Copier l'URL de test",
     "sample": "Dernier payload reçu · {date}",
     "clearSample": "Vider l'exemple",

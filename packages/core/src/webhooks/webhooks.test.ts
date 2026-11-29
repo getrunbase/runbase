@@ -9,6 +9,7 @@ import { secretsService } from "../secrets";
 import { eventsService } from "../events";
 import type { TenantContext } from "../tenant";
 import {
+  parseBody,
   receiveWebhook,
   signFor,
   verifySignature,
@@ -219,7 +220,7 @@ test("batch: one event per element (splitPath, root array), deduplicated per ele
   assert.equal(items.length, 2);
 });
 
-test("sample written after deduplication, option without storage, test mode without event", async () => {
+test("sample written after deduplication, option without storage, test mode flags the event", async () => {
   const ctx = await owner("HookSample");
   await secretsService.set(ctx, "K", "k");
   const hook = await webhooksService.create(ctx, {
@@ -237,15 +238,25 @@ test("sample written after deduplication, option without storage, test mode with
   await receiveWebhook(hook.id, b2, h2);
   assert.deepEqual(await sampleOf(), { id: "1", v: "first" });
 
-  // Test mode: sample stored, no event.
+  // Test mode: sample stored, test event pushed.
   const [b3, h3] = signed({ id: "2", v: "test" });
   const t = await receiveWebhook(hook.id, b3, h3, { test: true });
-  assert.deepEqual(t.body, { test: true, events: [] });
+  assert.equal((t.body as { test: boolean }).test, true);
+  assert.equal((t.body as { duplicate: boolean }).duplicate, false);
   assert.deepEqual(await sampleOf(), { id: "2", v: "test" });
-  assert.equal(
-    (await eventsService.list(ctx, { type: "s.in" })).items.length,
-    1,
-  );
+  const flags = async () =>
+    (
+      await sql`select is_test from events where workspace_id = ${ctx.workspaceId} and type = 's.in' order by is_test, created_at`
+    ).map((r) => r.is_test as boolean);
+  assert.deepEqual(await flags(), [false, true]);
+  // A test replay is deduplicated among test calls only.
+  const t2 = await receiveWebhook(hook.id, b3, h3, { test: true });
+  assert.equal((t2.body as { duplicate: boolean }).duplicate, true);
+  // The live URL still accepts the id used by the test call.
+  const live = await receiveWebhook(hook.id, b3, h3);
+  assert.equal((live.body as { duplicate: boolean }).duplicate, false);
+  assert.equal((live.body as { test?: boolean }).test, undefined);
+  assert.deepEqual(await flags(), [false, false, true]);
 
   assert.equal(await webhooksService.clearSample(ctx, hook.id), true);
   assert.equal(await sampleOf(), null);
@@ -339,7 +350,7 @@ test("signFor: signatures accepted by verifySignature, all formats", () => {
     );
 });
 
-test("sendTest: sample stored without event, missing secret refused", async () => {
+test("sendTest: sample stored and test event pushed, missing secret refused", async () => {
   const ctx = await owner("HookSendTest");
   const hook = await webhooksService.create(ctx, {
     name: "t",
@@ -360,9 +371,11 @@ test("sendTest: sample stored without event, missing secret refused", async () =
   assert.equal(r.status, 200);
   const [w] = await webhooksService.list(ctx);
   assert.deepEqual(w!.sample, { a: 1 });
-  assert.equal(
-    (await eventsService.list(ctx, { type: "t.in" })).items.length,
-    0,
+  const evs =
+    await sql`select is_test from events where workspace_id = ${ctx.workspaceId} and type = 't.in'`;
+  assert.deepEqual(
+    evs.map((e) => e.is_test),
+    [true],
   );
 });
 
@@ -436,4 +449,16 @@ test("dedupe: id (default) discards an enriched resend, id+hash accepts it, none
   await receiveWebhook(none.id, b1, h1);
   assert.equal(dup(await receiveWebhook(none.id, b1, h1)), false);
   assert.equal(await count("d.none"), 2);
+});
+
+test("parseBody: JSON, form posts (repeated keys as arrays), invalid", () => {
+  assert.deepEqual(parseBody('{"a":1}', "application/json"), { a: 1 });
+  assert.deepEqual(
+    parseBody(
+      "email=a%40x.io&tag=a&tag=b&name=Jo+Do",
+      "application/x-www-form-urlencoded; charset=utf-8",
+    ),
+    { email: "a@x.io", tag: ["a", "b"], name: "Jo Do" },
+  );
+  assert.equal(parseBody("email=a", "application/json"), undefined);
 });

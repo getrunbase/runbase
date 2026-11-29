@@ -5,7 +5,9 @@ import { execFileSync } from "node:child_process";
 import postgres from "postgres";
 import { withTenant, type TenantContext } from "../tenant";
 import { workflowVersions } from "../db/schema";
-import { workflowsService as wf } from "./index";
+import { workflowsService as wf, functionsUsed } from "./index";
+import { functionsService } from "../functions";
+import { notesService } from "../notes";
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
 after(() => setImmediate(() => process.exit(0)));
@@ -35,7 +37,11 @@ test("editing creates a version, restoring takes back an old one", async () => {
   const a = await owner("A");
   const b = await owner("B");
 
-  const w = await wf.create(a, { name: "Follow-up", definition: def(1) });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Follow-up",
+    definition: def(1),
+  });
   assert.equal(w.status, "draft");
   assert.equal(w.currentVersion, 1);
 
@@ -61,7 +67,13 @@ test("editing creates a version, restoring takes back an old one", async () => {
   await assert.rejects(
     withTenant(a, (tx) => tx.update(workflowVersions).set({ definition: {} })),
   );
-  await assert.rejects(wf.create(a, { name: "x", definition: {} as never }));
+  await assert.rejects(
+    wf.create(a, {
+      description: "Test workflow.",
+      name: "x",
+      definition: {} as never,
+    }),
+  );
 
   // Isolation.
   assert.equal((await wf.list(b)).length, 0);
@@ -103,9 +115,19 @@ test("condition: validated against the object schema and evaluated", async () =>
     { field: "company.size", op: "contains", value: "x" },
     { field: "name", op: "gt", value: 3 },
   ])
-    await assert.rejects(wf.create(a, { name: "KO", definition: step(bad) }));
+    await assert.rejects(
+      wf.create(a, {
+        description: "Test workflow.",
+        name: "KO",
+        definition: step(bad),
+      }),
+    );
   const good = { all: [{ field: "company.size", op: "gt", value: 100 }] };
-  const w = await wf.create(a, { name: "OK", definition: step(good) });
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "OK",
+    definition: step(good),
+  });
   await assert.rejects(
     wf.update(a, w.id, {
       definition: step({ field: "x", op: "eq", value: 1 }),
@@ -130,4 +152,102 @@ test("condition: validated against the object schema and evaluated", async () =>
     (await run({ field: "company.size", op: "lt", value: 100 })).branch,
     "false",
   );
+});
+
+test("activation gate: requires a clean dry run or a succeeded test run", async () => {
+  const a = await owner("Gate");
+  const w = await wf.create(a, {
+    description: "Test workflow.",
+    name: "Gate",
+    definition: def(1),
+  });
+  await assert.rejects(wf.activateTested(a, w.id), /never been tested/);
+
+  // A succeeded test run on the current version unlocks it.
+  await sql`insert into workflow_runs (organization_id, workspace_id, workflow_id, version, actor, input, status, is_test)
+    values (${a.organizationId}, ${a.workspaceId}, ${w.id}, 1, '{}', '{}', 'succeeded', true)`;
+  assert.equal((await wf.activateTested(a, w.id))!.status, "active");
+
+  // New version: untested again until a clean dry run.
+  await wf.update(a, w.id, { definition: def(2) });
+  await assert.rejects(
+    wf.requireTested(a, w.id),
+    /Version 2 .*never been tested/,
+  );
+  const dry = await wf.dryRunWorkflow(a, w.id);
+  assert.equal(dry!.tested, true);
+  await wf.requireTested(a, w.id);
+  assert.equal(await wf.dryRunWorkflow(a, crypto.randomUUID()), null);
+});
+
+test("functionsUsed: fn.* steps, nested ones included", () => {
+  assert.deepEqual(
+    functionsUsed({
+      steps: [
+        { id: "a", type: "fn.score" },
+        { id: "l", type: "loop.do", input: { steps: [{ type: "fn.enrich" }] } },
+        { id: "b", type: "fn.score" },
+      ],
+    }),
+    ["enrich", "score"],
+  );
+});
+
+test("activation gate: workflow and its functions need a description or a note", async () => {
+  const a = await owner("Handover");
+  await functionsService.save(a, {
+    name: "pick",
+    code: "export default () => ({ ok: true })",
+  });
+  const definition = {
+    trigger: { type: "trigger.manual" },
+    steps: [{ id: "f", type: "fn.pick", input: {} }],
+  };
+  const w = await wf.create(a, { name: "Handover", definition });
+  assert.equal((await wf.dryRunWorkflow(a, w.id))!.tested, true);
+  await assert.rejects(
+    wf.activateTested(a, w.id),
+    (e: Error & { kind?: string; code?: string }) =>
+      e.kind === "missing_handover" &&
+      e.code === "workflows.missingHandover" &&
+      /workflow "Handover", function "pick"/.test(e.message) &&
+      /workflows\.update \{ id: "[^"]+", description/.test(e.message) &&
+      /notes\.save \{ entity: \{ type: "function", ref: "pick" \}/.test(
+        e.message,
+      ),
+  );
+  await wf.update(a, w.id, { description: "Picks a value." });
+  await assert.rejects(wf.activateTested(a, w.id), /function "pick"/);
+  // A new version without description keeps the previous one.
+  await functionsService.save(a, {
+    name: "pick",
+    description: "Returns ok.",
+    code: "export default () => ({ ok: true })",
+  });
+  const v3 = await functionsService.save(a, {
+    name: "pick",
+    code: "export default () => ({ ok: 1 })",
+  });
+  assert.equal(v3.description, "Returns ok.");
+  assert.equal((await wf.activateTested(a, w.id))!.status, "active");
+
+  // A note is enough too.
+  const w2 = await wf.create(a, { name: "Noted", definition: def(1) });
+  await wf.dryRunWorkflow(a, w2.id);
+  await assert.rejects(wf.activateTested(a, w2.id), /workflow "Noted"/);
+  await notesService.save(a, {
+    entity: { type: "workflow", ref: w2.id },
+    title: "Why",
+    body: "Waits one second.",
+  });
+  assert.equal((await wf.activateTested(a, w2.id))!.status, "active");
+
+  // A description sent with the activation itself counts.
+  const w3 = await wf.create(a, { name: "Inline", definition: def(1) });
+  await wf.dryRunWorkflow(a, w3.id);
+  const on = await wf.updateTested(a, w3.id, {
+    status: "active",
+    description: "Waits one second.",
+  });
+  assert.equal(on!.status, "active");
 });
