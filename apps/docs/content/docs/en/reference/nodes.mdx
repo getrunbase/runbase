@@ -1667,3 +1667,33 @@ Branches: `ok`.
   "additionalProperties": false
 }
 ```
+
+### node.telegram.send_message
+
+**Send a Telegram message**. Sends a message from a Telegram bot to a chat. chatId is a numeric chat id or @channelusername. parseMode formats the text (MarkdownV2, HTML or Markdown).
+
+Branches: `ok`.
+
+#### Input
+
+| Name        | Type   | Required | Description                               |
+| ----------- | ------ | -------- | ----------------------------------------- |
+| `chatId`    | union  | yes      |                                           |
+| `text`      | string | yes      |                                           |
+| `parseMode` | string | no       | One of: `MarkdownV2`, `HTML`, `Markdown`. |
+
+#### Output
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "messageId": {
+      "type": "number"
+    }
+  },
+  "required": ["messageId"],
+  "additionalProperties": false
+}
+```
