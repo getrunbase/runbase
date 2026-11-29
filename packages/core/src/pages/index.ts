@@ -229,8 +229,8 @@ async function publishRow(
       currentVersion: v,
       hasDraft: false,
       updatedAt: new Date(),
-      // Draft = published: share the compiled output.
-      ...compiled,
+      // Draft = published: the output is stored once, in page_versions.
+      ...NOT_COMPILED,
     })
     .where(inWs(ctx, p.id))
     .returning();
@@ -334,7 +334,10 @@ async function compiledPage(
   const p = await withTenant(ctx, async (tx) => {
     const page = await load(tx, ctx, id);
     if (!page) return null;
-    if (opts.draft) return { ...page, version: null };
+    // Draft equal to the published version (hasDraft false): its output
+    // lives in page_versions only.
+    if (opts.draft && (page.hasDraft || !page.currentVersion))
+      return { ...page, version: null };
     if (!page.currentVersion) return null;
     const v = (await version(tx, id, page.currentVersion))!;
     return { ...v, version: v.version };
@@ -373,6 +376,51 @@ async function compiledPage(
     bundle: string;
     bundleMap: string;
   };
+}
+
+// Precompiles the published versions whose stored output is missing or
+// stale (other compiler key), so the first view after a deploy does not
+// pay the compile. Owner connection (every tenant), one page at a time.
+export async function backfillPageBundles(opts: { batch?: number } = {}) {
+  const key = getCompilerKey();
+  const stale = sql`${pageVersions.bundleKey} is distinct from ${key}`;
+  let compiled = 0;
+  // Each row gets the current key (bundle or stored failure), so it leaves
+  // the selection: the loop ends when nothing is stale.
+  for (;;) {
+    const rows = await db
+      .select({
+        pageId: pageVersions.pageId,
+        version: pageVersions.version,
+        files: pageVersions.files,
+        entry: pageVersions.entry,
+      })
+      .from(pageVersions)
+      .innerJoin(
+        pages,
+        and(
+          eq(pages.id, pageVersions.pageId),
+          eq(pages.currentVersion, pageVersions.version),
+        ),
+      )
+      .where(stale)
+      .limit(opts.batch ?? 50);
+    if (!rows.length) return { compiled };
+    for (const r of rows) {
+      const out = await compileStored(r);
+      await db
+        .update(pageVersions)
+        .set(out.compiled)
+        .where(
+          and(
+            eq(pageVersions.pageId, r.pageId),
+            eq(pageVersions.version, r.version),
+            stale,
+          ),
+        );
+      compiled++;
+    }
+  }
 }
 
 // Metadata without sources or bundle (lists).
@@ -591,16 +639,27 @@ export const pagesService = {
     const before = await withTenant(ctx, (tx) => load(tx, ctx, id));
     if (!before) return null;
     if (!before.hasDraft) return strip(before);
-    const compiled = await ensureCompiled(before);
-    requireBundle(compiled);
-    return withTenant(ctx, async (tx) => {
-      const p = await load(tx, ctx, id);
-      if (!p) return null;
-      if (!p.hasDraft) return strip(p);
-      // Edited meanwhile (rare): compile the new sources.
-      const c = sameSources(p, before) ? compiled : await ensureCompiled(p);
-      return strip(await publishRow(tx, ctx, p, c));
-    });
+    let src = before;
+    // Compiled outside the transaction: no row lock held while compiling.
+    // Edited meanwhile (rare): compile the new sources and try again.
+    for (let attempt = 0; ; attempt++) {
+      const compiled = await ensureCompiled(src);
+      requireBundle(compiled);
+      const out = await withTenant(ctx, async (tx) => {
+        const p = await load(tx, ctx, id);
+        if (!p) return { row: null };
+        if (!p.hasDraft) return { row: strip(p) };
+        if (!sameSources(p, src)) return { changed: p };
+        return { row: strip(await publishRow(tx, ctx, p, compiled)) };
+      });
+      if ("row" in out) return out.row;
+      if (attempt >= 2)
+        throw appError(
+          "pages.publishConflict",
+          "The draft keeps changing: publish again",
+        );
+      src = out.changed!;
+    }
   },
   // Resets the draft to the published version (no effect if never published).
   discard: async (ctx: TenantContext, id: string) => {
@@ -614,10 +673,8 @@ export const pagesService = {
         .set({
           files: v.files,
           entry: v.entry,
-          bundle: v.bundle,
-          bundleMap: v.bundleMap,
-          bundleKey: v.bundleKey,
-          bundleErrors: v.bundleErrors,
+          // Draft = published: the output is read from page_versions.
+          ...NOT_COMPILED,
           deps: v.deps,
           permissions: v.permissions,
           hasDraft: false,

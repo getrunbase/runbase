@@ -521,7 +521,12 @@ async function compileUncached(
 export function originalPosition(map: string, line: number, col: number) {
   const o = new SourceMap(JSON.parse(map)).findOrigin(line, col);
   return "fileName" in o
-    ? { file: o.fileName, line: o.lineNumber, col: o.columnNumber }
+    ? {
+        file: o.fileName,
+        line: Math.max(1, o.lineNumber),
+        // A frame past the mapped range yields a negative column.
+        col: Math.max(1, o.columnNumber),
+      }
     : undefined;
 }
 

@@ -307,10 +307,12 @@ test("stored bundles: compiled on save, read on view, stale key recompiled, old 
   assert.equal(draft.bundle_key, getCompilerKey());
   assert.equal(JSON.parse(draft.bundle_map!).sourcesContent, undefined);
 
-  // Publish shares the draft bundle; viewing reads it without compiling.
+  // Publish moves the output to page_versions: stored once, not twice.
   await pg.publish(a, created.id);
   const view = await pg.bundle(a, created.id);
   assert.match(view.bundle, /one/);
+  assert.equal(((await cols("pages")) as Record<string, null>).bundle, null);
+  assert.match((await pg.bundle(a, created.id, { draft: true })).bundle, /one/);
 
   // Stale compiler key: recompiled on view and persisted.
   await sql`update page_versions set bundle = 'stale', bundle_key = 'old' where page_id = ${created.id}`;
@@ -335,10 +337,24 @@ test("stored bundles: compiled on save, read on view, stale key recompiled, old 
   assert.match((await pg.bundle(a, created.id)).bundle, /one/);
   assert.match((await pg.bundle(a, created.id, { draft: true })).bundle, /one/);
 
+  assert.equal(((await cols("pages")) as Record<string, null>).bundle, null);
+
   // Legacy page (null bundle): compiled once on first view, then persisted.
-  await sql`update pages set bundle = null, bundle_map = null, bundle_key = null where id = ${created.id}`;
+  await sql`update page_versions set bundle = null, bundle_map = null, bundle_key = null where page_id = ${created.id}`;
+  await pg.bundle(a, created.id, { draft: true });
+  const cur = ((await cols("versions")) as Record<string, string>[]).at(-1)!;
+  assert.equal(cur.bundle_key, getCompilerKey());
+  await sql`update pages set has_draft = true, bundle = null, bundle_key = null where id = ${created.id}`;
   await pg.bundle(a, created.id, { draft: true });
   assert.ok(((await cols("pages")) as Record<string, string>).bundle);
+
+  // Backfill: a stale published version is precompiled without a view.
+  const { backfillPageBundles } = await import("./index");
+  await sql`update page_versions set bundle = null, bundle_key = 'old' where page_id = ${created.id}`;
+  assert.ok((await backfillPageBundles()).compiled >= 1);
+  const filled = ((await cols("versions")) as Record<string, string>[]).at(-1)!;
+  assert.equal(filled.bundle_key, getCompilerKey());
+  assert.match(filled.bundle!, /one/);
 
   // Compile errors are returned on save, the draft is kept without bundle.
   const bad = await pg.patchFiles(a, created.id, [

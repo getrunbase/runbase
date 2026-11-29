@@ -1,4 +1,5 @@
 {
+  "pages.publishConflict": "Le brouillon change sans cesse : publiez à nouveau",
   "pages.compileFailed": "Échec de compilation en {file}:{line}:{col} : {text}",
   "pages.editNoMatch": "{path} : `old` doit correspondre exactement une fois",
   "pages.entryMissing": "Fichier d'entrée introuvable : {entry}",

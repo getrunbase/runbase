@@ -235,3 +235,12 @@ test("package: syntax and runtime errors mapped back to the original source", as
   const pos = originalPosition(r.map!, lines.length, lines.at(-1)!.length + 1);
   assert.deepEqual(pos && [pos.file, pos.line], ["lib/boom.ts", 3]);
 });
+
+test("originalPosition: a frame past the mapped range never gets a negative column", async () => {
+  const r = await compilePackage({ "index.tsx": "export default () => 1;\n" });
+  const pos = originalPosition(r.map!, 1, 1);
+  if (pos) {
+    assert.ok(pos.col >= 1, `col ${pos.col}`);
+    assert.ok(pos.line >= 1);
+  }
+});
