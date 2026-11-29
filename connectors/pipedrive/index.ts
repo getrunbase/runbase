@@ -248,6 +248,62 @@ function extractContactValues(entries: unknown): string[] {
   return [...primary, ...rest];
 }
 
+type PhoneEntry = {
+  value: string;
+  primary?: boolean;
+  label?: string;
+};
+
+function normalizePhoneEntries(raw: unknown): PhoneEntry[] {
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    return [{ value: raw.trim(), primary: true, label: "work" }];
+  }
+  if (!Array.isArray(raw)) return [];
+  const entries: PhoneEntry[] = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.trim().length > 0) {
+      entries.push({ value: item.trim() });
+    } else if (item && typeof item === "object") {
+      const obj = item as {
+        value?: unknown;
+        primary?: unknown;
+        label?: unknown;
+      };
+      if (typeof obj.value === "string" && obj.value.trim().length > 0) {
+        entries.push({
+          value: obj.value.trim(),
+          ...(typeof obj.primary === "boolean" && { primary: obj.primary }),
+          ...(typeof obj.label === "string" &&
+            obj.label.trim().length > 0 && { label: obj.label.trim() }),
+        });
+      }
+    }
+  }
+  return entries;
+}
+
+function phoneMatchKey(value: string): string {
+  const compact = value.replace(/[\s().-]+/g, "");
+  return compact || value.trim();
+}
+
+function isValidIsoDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number.parseInt(match[1]!, 10);
+  const month = Number.parseInt(match[2]!, 10);
+  const day = Number.parseInt(match[3]!, 10);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const utcMs = Date.UTC(year, month - 1, day);
+  if (Number.isNaN(utcMs)) return false;
+  const date = new Date(utcMs);
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() + 1 === month &&
+    date.getUTCDate() === day
+  );
+}
+
 function extractPrimaryContact(
   entries: unknown,
   fallback?: unknown,
@@ -397,6 +453,9 @@ export const upsertPerson = defineNode({
       throw new Error("pipedrive.upsert_person: name cannot be blank");
     }
     const phone = input.phone?.trim();
+    if (input.phone !== undefined && !phone) {
+      throw new Error("pipedrive.upsert_person: phone cannot be blank");
+    }
 
     const searchQuery = new URLSearchParams({
       term: email,
@@ -420,12 +479,8 @@ export const upsertPerson = defineNode({
           personHasExactEmail(item, normalizedEmail),
       );
 
-    const payload: Record<string, unknown> = {
+    const sharedFields: Record<string, unknown> = {
       name,
-      emails: [{ value: email, primary: true, label: "work" }],
-      ...(phone
-        ? { phones: [{ value: phone, primary: true, label: "work" }] }
-        : {}),
       ...(input.organizationId !== undefined && {
         org_id: input.organizationId,
       }),
@@ -435,16 +490,56 @@ export const upsertPerson = defineNode({
 
     if (existing) {
       const existingId = extractNumericId(existing.id)!;
+      const updatePayload: Record<string, unknown> = { ...sharedFields };
+      if (phone) {
+        const current = await api<RawPerson>(
+          ctx,
+          "GET",
+          `/persons/${enc(String(existingId))}`,
+        );
+        const existingPhones = normalizePhoneEntries(
+          current.data?.phones !== undefined
+            ? current.data.phones
+            : existing.phones,
+        );
+        const incomingKey = phoneMatchKey(phone);
+        const alreadyPresent = existingPhones.some(
+          (entry) => phoneMatchKey(entry.value) === incomingKey,
+        );
+        if (!alreadyPresent) {
+          updatePayload.phones = [
+            ...existingPhones,
+            {
+              value: phone,
+              primary: existingPhones.length === 0,
+              label: "work",
+            },
+          ];
+        }
+      }
       const updated = await api<RawPerson>(
         ctx,
         "PATCH",
         `/persons/${enc(String(existingId))}`,
-        payload,
+        updatePayload,
       );
       return normalizePerson(updated.data, false, name, email);
     }
 
-    const created = await api<RawPerson>(ctx, "POST", "/persons", payload);
+    const createPayload: Record<string, unknown> = {
+      ...sharedFields,
+      emails: [{ value: email, primary: true, label: "work" }],
+      ...(phone
+        ? { phones: [{ value: phone, primary: true, label: "work" }] }
+        : {}),
+    };
+
+    const created = await api<RawPerson>(
+      ctx,
+      "POST",
+      "/persons",
+      createPayload,
+    );
     return normalizePerson(created.data, true, name, email);
   },
 });
@@ -530,12 +625,10 @@ export const createDeal = defineNode({
         "pipedrive.create_deal: currency must be a 3-letter ISO code",
       );
     }
-    if (
-      input.expectedCloseDate !== undefined &&
-      !/^\d{4}-\d{2}-\d{2}$/.test(input.expectedCloseDate)
-    ) {
+    const expectedCloseDate = input.expectedCloseDate?.trim();
+    if (expectedCloseDate !== undefined && !isValidIsoDate(expectedCloseDate)) {
       throw new Error(
-        "pipedrive.create_deal: expectedCloseDate must use YYYY-MM-DD format",
+        "pipedrive.create_deal: expectedCloseDate must be a valid YYYY-MM-DD date",
       );
     }
 
@@ -551,8 +644,8 @@ export const createDeal = defineNode({
       ...(input.stageId !== undefined && { stage_id: input.stageId }),
       ...(input.pipelineId !== undefined && { pipeline_id: input.pipelineId }),
       ...(input.ownerId !== undefined && { owner_id: input.ownerId }),
-      ...(input.expectedCloseDate !== undefined && {
-        expected_close_date: input.expectedCloseDate,
+      ...(expectedCloseDate !== undefined && {
+        expected_close_date: expectedCloseDate,
       }),
     };
 

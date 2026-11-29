@@ -15,7 +15,7 @@ Every request goes directly to `api.pipedrive.com` using a workspace API token s
 
 Pipedrive nodes are actions in Runbase. Workflows start from a record change, a schedule, an inbound webhook or a manual run, and call Pipedrive as a step.
 
-**Upsert a person (`pipedrive.upsert_person`).** Searches Pipedrive persons by exact email match. If a matching person exists, updates their name, primary email, optional phone, organization link, owner or visibility via `PATCH /api/v2/persons/{id}`. Otherwise creates a new person via `POST /api/v2/persons`. Returns the normalized person record along with `created: true | false`.
+**Upsert a person (`pipedrive.upsert_person`).** Searches Pipedrive persons by exact email match. If a matching person exists, updates their name and optional organization link, owner or visibility via `PATCH /api/v2/persons/{id}` while leaving existing emails untouched; when a phone is provided, fetches the existing record and appends the phone if not already present so existing phones are preserved. Otherwise creates a new person via `POST /api/v2/persons`. Returns the normalized person record along with `created: true | false`.
 
 **Create a deal (`pipedrive.create_deal`).** Creates a new deal in Pipedrive (`POST /api/v2/deals`) with a required `title` and optional `value`, 3-letter ISO `currency`, `personId`, `organizationId`, `stageId`, `pipelineId`, `ownerId`, `status` (`open`, `won`, `lost`) and `expectedCloseDate` (`YYYY-MM-DD`).
 

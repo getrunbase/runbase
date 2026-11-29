@@ -258,9 +258,227 @@ test("pipedrive.upsert_person: updates existing person matched case-insensitivel
   assert.equal(calls.length, 2);
   assert.equal(calls[1]!.method, "PATCH");
   assert.equal(calls[1]!.url, "https://api.pipedrive.com/api/v2/persons/88");
-  assert.deepEqual(JSON.parse(calls[1]!.body), {
+  const patchBody = JSON.parse(calls[1]!.body) as Record<string, unknown>;
+  assert.equal("emails" in patchBody, false);
+  assert.equal("phones" in patchBody, false);
+  assert.deepEqual(patchBody, {
     name: "Ada Updated",
-    emails: [{ value: "ada@example.com", primary: true, label: "work" }],
+  });
+});
+
+test("pipedrive.upsert_person: preserves existing emails and appends new phone without overwriting existing phones", async () => {
+  const { calls, fetch } = mock(
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          items: [
+            {
+              item: {
+                id: 88,
+                name: "Ada Old",
+                emails: ["ada@example.com"],
+              },
+            },
+          ],
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 88,
+          name: "Ada Old",
+          emails: [
+            { value: "ada@example.com", primary: true, label: "work" },
+            {
+              value: "ada+personal@example.com",
+              primary: false,
+              label: "home",
+            },
+          ],
+          phones: [
+            { value: "+33611111111", primary: true, label: "mobile" },
+            { value: "+33622222222", primary: false, label: "home" },
+          ],
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 88,
+          name: "Ada Updated",
+          emails: [
+            { value: "ada@example.com", primary: true, label: "work" },
+            {
+              value: "ada+personal@example.com",
+              primary: false,
+              label: "home",
+            },
+          ],
+          phones: [
+            { value: "+33611111111", primary: true, label: "mobile" },
+            { value: "+33622222222", primary: false, label: "home" },
+            { value: "+33633333333", primary: false, label: "work" },
+          ],
+          org_id: null,
+        },
+      },
+    },
+  );
+
+  const res = await upsertPerson.execute(
+    {
+      email: "ada@example.com",
+      name: "Ada Updated",
+      phone: "+33633333333",
+    },
+    { fetch, secrets: SECRETS },
+  );
+
+  assert.equal(res.output.created, false);
+  assert.equal(res.output.email, "ada@example.com");
+  assert.equal(res.output.phone, "+33611111111");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1]!.method, "GET");
+  assert.equal(calls[1]!.url, "https://api.pipedrive.com/api/v2/persons/88");
+  assert.equal(calls[2]!.method, "PATCH");
+  assert.equal(calls[2]!.url, "https://api.pipedrive.com/api/v2/persons/88");
+
+  const patchBody = JSON.parse(calls[2]!.body) as Record<string, unknown>;
+  assert.equal("emails" in patchBody, false);
+  assert.deepEqual(patchBody, {
+    name: "Ada Updated",
+    phones: [
+      { value: "+33611111111", primary: true, label: "mobile" },
+      { value: "+33622222222", primary: false, label: "home" },
+      { value: "+33633333333", primary: false, label: "work" },
+    ],
+  });
+});
+
+test("pipedrive.upsert_person: does not duplicate an existing phone on update", async () => {
+  const { calls, fetch } = mock(
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          items: [
+            {
+              item: {
+                id: 89,
+                name: "Ada",
+                emails: ["ada@example.com"],
+              },
+            },
+          ],
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 89,
+          name: "Ada",
+          emails: [{ value: "ada@example.com", primary: true }],
+          phones: [
+            { value: "+33 6 11 11 11 11", primary: true, label: "mobile" },
+          ],
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 89,
+          name: "Ada",
+          emails: [{ value: "ada@example.com", primary: true }],
+          phones: [
+            { value: "+33 6 11 11 11 11", primary: true, label: "mobile" },
+          ],
+        },
+      },
+    },
+  );
+
+  await upsertPerson.execute(
+    { email: "ada@example.com", name: "Ada", phone: "+33611111111" },
+    { fetch, secrets: SECRETS },
+  );
+
+  assert.equal(calls.length, 3);
+  const patchBody = JSON.parse(calls[2]!.body) as Record<string, unknown>;
+  assert.equal("emails" in patchBody, false);
+  assert.equal("phones" in patchBody, false);
+  assert.deepEqual(patchBody, { name: "Ada" });
+});
+
+test("pipedrive.upsert_person: sets primary when appending first phone to existing person", async () => {
+  const { calls, fetch } = mock(
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          items: [
+            {
+              item: {
+                id: 90,
+                name: "Ada",
+                emails: ["ada@example.com"],
+              },
+            },
+          ],
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 90,
+          name: "Ada",
+          emails: [{ value: "ada@example.com", primary: true }],
+          phones: [],
+        },
+      },
+    },
+    {
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          id: 90,
+          name: "Ada",
+          emails: [{ value: "ada@example.com", primary: true }],
+          phones: [{ value: "+33699999999", primary: true, label: "work" }],
+        },
+      },
+    },
+  );
+
+  await upsertPerson.execute(
+    { email: "ada@example.com", name: "Ada", phone: "+33699999999" },
+    { fetch, secrets: SECRETS },
+  );
+
+  const patchBody = JSON.parse(calls[2]!.body) as Record<string, unknown>;
+  assert.equal("emails" in patchBody, false);
+  assert.deepEqual(patchBody, {
+    name: "Ada",
+    phones: [{ value: "+33699999999", primary: true, label: "work" }],
   });
 });
 
@@ -395,6 +613,13 @@ test("pipedrive.upsert_person: validates email, name, visibleTo and missing resp
       { fetch, secrets: SECRETS },
     ),
     /name cannot be blank/,
+  );
+  await assert.rejects(
+    upsertPerson.execute(
+      { email: "ada@example.com", name: "Ada", phone: "   " },
+      { fetch, secrets: SECRETS },
+    ),
+    /phone cannot be blank/,
   );
   await assert.rejects(
     upsertPerson.execute(
@@ -556,6 +781,22 @@ test("pipedrive.create_deal: accepts zero value and nested v1-style reference ob
     stageId: 2,
   });
   assert.equal(JSON.parse(calls[0]!.body).value, 0);
+
+  const leapMock = mock({
+    status: 201,
+    body: {
+      success: true,
+      data: { id: 703, title: "Leap Deal", status: "open" },
+    },
+  });
+  await createDeal.execute(
+    { title: "Leap Deal", expectedCloseDate: "2028-02-29" },
+    { fetch: leapMock.fetch, secrets: SECRETS },
+  );
+  assert.equal(
+    JSON.parse(leapMock.calls[0]!.body).expected_close_date,
+    "2028-02-29",
+  );
 });
 
 test("pipedrive.create_deal: validates title, value, currency, expectedCloseDate and response id", async () => {
@@ -589,6 +830,21 @@ test("pipedrive.create_deal: validates title, value, currency, expectedCloseDate
     ),
     /YYYY-MM-DD/,
   );
+  for (const invalidDate of [
+    "2026-99-99",
+    "2026-02-30",
+    "2026-02-29",
+    "2026-04-31",
+    "   ",
+  ]) {
+    await assert.rejects(
+      createDeal.execute(
+        { title: "Deal", expectedCloseDate: invalidDate },
+        { fetch, secrets: SECRETS },
+      ),
+      /valid YYYY-MM-DD date/,
+    );
+  }
   await assert.rejects(
     createDeal.execute(
       { title: "Deal", status: "archived" },
