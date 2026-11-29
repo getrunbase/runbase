@@ -6,9 +6,8 @@
 // French: the template prose comes from apps/docs/messages/fr/generated.json,
 // the texts of the code (English only) from apps/docs/translations/fr/
 // (generated.json keyed by stable id, self-hosting.md). A missing or stale
-// translation fails the run (exit 1) and is listed; with
-// GEN_DOCS_MISSING=<file>, the missing entries are also written there as
-// { id: { en } } to translate.
+// translation fails the run (exit 1) and is listed; the missing entries are
+// added to generated.json as { en, fr: "" } to translate.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -104,18 +103,21 @@ for (const lang of ["en", "fr"]) {
 
 console.log(`docs: ${tools.length} MCP tools, ${nodes.length} nodes (en, fr)`);
 if (missing.size) {
-  if (process.env.GEN_DOCS_MISSING)
-    writeFileSync(
-      process.env.GEN_DOCS_MISSING,
-      JSON.stringify(
-        Object.fromEntries([...missing].map(([id, en]) => [id, { en }])),
-        null,
-        2,
-      ) + "\n",
-    );
+  // Missing or stale ids are added to generated.json with an empty `fr`: the
+  // contributor only fills them in. self-hosting.md is translated by hand.
+  for (const [id, en] of missing)
+    if (!id.startsWith("self-hosting.md")) translations[id] = { en, fr: "" };
+  const sorted = Object.keys(translations)
+    .sort()
+    .map((id) => [id, translations[id]]);
+  writeFileSync(
+    join(docsDir, "translations/fr/generated.json"),
+    JSON.stringify(Object.fromEntries(sorted), null, 2) + "\n",
+  );
   console.error(
-    `docs: ${missing.size} missing or stale French translations ` +
-      "(apps/docs/translations/fr):\n" +
+    `docs: ${missing.size} missing or stale French translations. ` +
+      'Fill the empty "fr" values in apps/docs/translations/fr/generated.json, ' +
+      "then run pnpm gen:docs again:\n" +
       [...missing.keys()].map((id) => `  - ${id}`).join("\n"),
   );
   process.exit(1);
