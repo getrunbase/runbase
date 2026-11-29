@@ -137,8 +137,9 @@ A connector adds action nodes (send an email, create a deal, add a lead...) that
    - `catalog.json`, `package.json`, `tsconfig.json`, `LICENSE` (MIT).
 3. **Test.** `pnpm test` in the connector folder (no database needed), then `pnpm runbase node test connectors/<slug>`.
 4. **Update the registry.** `pnpm runbase node registry connectors` regenerates `connectors/registry.json`. Commit it with the connector.
-5. **Try it for real.** Run a workflow step against a real account of the service and say so in the pull request.
-6. **Open the pull request** with `Closes #<issue>` and sign the CLA when the bot asks (see [Contributor License Agreement](#contributor-license-agreement)). Without it, the pull request cannot be merged.
+5. **Translate the docs.** Run `pnpm gen:docs`. For each new node, it adds two entries to `apps/docs/translations/fr/generated.json` (`node.node.<id>` and `node.node.<id>.label`) with an empty `fr`. Fill them in French, run `pnpm gen:docs` again and commit the result. The CI job `Docs` fails otherwise. Machine translation is fine.
+6. **Try it for real.** Run a workflow step against a real account of the service and say so in the pull request.
+7. **Open the pull request** with `Closes #<issue>` and sign the CLA when the bot asks (see [Contributor License Agreement](#contributor-license-agreement)). Without it, the pull request cannot be merged.
 
 Rules: API keys only (no OAuth unless the issue says so), network limited to the domains declared in `auth.domains`, API errors surfaced with their status and body. The full API is in [Writing a connector](apps/docs/content/docs/en/guides/connectors.mdx).
 
