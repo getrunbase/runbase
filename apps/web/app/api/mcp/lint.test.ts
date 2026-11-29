@@ -17,6 +17,7 @@ test("non-compliant definitions return lint warnings, strict mode blocks", async
   const obj = await call("objects.create", {
     slug: "prospect",
     name: "Prospects",
+    description: "Companies we are prospecting.",
     fields: [
       { key: "nom_societe", label: "Company", type: "text" },
       {
