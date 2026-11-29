@@ -7,15 +7,18 @@ import { useErrorText } from "@/lib/error-text";
 import { pageLive } from "@/lib/live";
 import { callPage, reportPageError } from "./actions";
 import { CodeFrame, type CodeHost } from "./code-frame";
+import { readBundle } from "./read-bundle";
 
 export function LivePage({
   id,
   draft,
   src,
+  objects,
 }: {
   id: string;
   draft: boolean;
   src: string;
+  objects: string[];
 }) {
   const router = useRouter();
   const errorText = useErrorText();
@@ -25,11 +28,7 @@ export function LivePage({
       bundle: async () => {
         // Immutable URL (preloaded by the page): same-origin GET, so the
         // session cookie or the capture token header goes along.
-        const res = await fetch(src);
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok)
-          throw new Error(errorText(body.error ?? new Error(String(res.status))));
-        return body;
+        return { ...(await readBundle(await fetch(src), errorText)), objects };
       },
       call: async (_, c) => {
         const r = await callPage(id, c, draft);
@@ -44,7 +43,7 @@ export function LivePage({
           `/p/${to.page}${to.recordId ? `?record=${to.recordId}` : ""}`,
         ),
     }),
-    [id, draft, src, router, errorText],
+    [id, draft, src, objects, router, errorText],
   );
   return <CodeFrame id={id} props={{}} host={host} />;
 }

@@ -11,6 +11,13 @@ import { PAGE_HOST } from "./host";
 import { pageTitle } from "@/lib/page-title";
 import { bundleUrl } from "@/lib/page-bundle-url";
 
+// Readable objects (live updates), sent with the HTML rather than in the
+// year-cached bundle payload.
+function readableObjects(p: unknown): string[] {
+  const o = (p as { objects?: unknown } | null)?.objects;
+  return Array.isArray(o) ? o.filter((x) => typeof x === "string") : [];
+}
+
 export const generateMetadata = pageTitle("page");
 
 // Page: multi-file TSX package rendered in the sandbox iframe. The
@@ -51,7 +58,12 @@ export default async function PageView({
     // fills the rest of the screen (no scrollbar when the content fits).
     <div className={PAGE_HOST}>
       {bar && <div className="px-4 pt-4 md:px-6">{bar}</div>}
-      <LivePage id={page.id} draft={draft} src={src} />
+      <LivePage
+        id={page.id}
+        draft={draft}
+        src={src}
+        objects={readableObjects(page.permissions)}
+      />
       {badge && <PoweredBadge />}
     </div>
   );

@@ -59,6 +59,7 @@ export type CodeHost = {
 };
 
 const TIMEOUT_MS = 10_000;
+const BUNDLE_TIMEOUT_MS = 30_000;
 const MAX_REPORTS_PER_SEC = 5;
 const stackOf = (s: unknown) =>
   typeof s === "string" ? s.slice(0, 4_000) : undefined;
@@ -90,12 +91,10 @@ function writeParam(blockId: string, key: string, value: unknown) {
   history.replaceState(history.state, "", url);
 }
 
-function withTimeout<T>(p: Promise<T>, message: string) {
+function withTimeout<T>(p: Promise<T>, message: string, ms = TIMEOUT_MS) {
   return Promise.race([
     p,
-    new Promise<never>((_, ko) =>
-      setTimeout(() => ko(new Error(message)), TIMEOUT_MS),
-    ),
+    new Promise<never>((_, ko) => setTimeout(() => ko(new Error(message)), ms)),
   ]);
 }
 
@@ -221,14 +220,21 @@ export function CodeFrame({
         locale: localeRef.current,
       });
     };
-    hostRef.current!.bundle(id).then(
+    // Timed out: an error banner rather than an endless spinner.
+    withTimeout(
+      hostRef.current!.bundle(id),
+      tRef.current("bundleTimeout", { ms: BUNDLE_TIMEOUT_MS }),
+      BUNDLE_TIMEOUT_MS,
+    ).then(
       (r) => {
         bundle = r.bundle;
         css = r.css ?? "";
         objects = r.objects ?? [];
         init();
       },
-      (e: Error) => fail(errorText(e, localeRef.current)),
+      (e: Error) => {
+        if (!dead) fail(errorText(e, localeRef.current));
+      },
     );
     // Handshake: the runtime posts `ready` once at startup, which can land
     // before this effect listens (warm cache). `hello` asks it to repeat.

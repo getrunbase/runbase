@@ -39,7 +39,8 @@ export async function callPage(id: string, call: unknown, draft = false) {
   } catch (e) {
     // Unexpected errors (bugs) are logged before being turned into a value:
     // otherwise nothing keeps a trace of them.
-    if (!(e instanceof AppError)) console.error("page call failed", { page: id }, e);
+    if (!(e instanceof AppError))
+      console.error("page call failed", { page: id }, e);
     return { ok: false as const, error: actionError(e) };
   }
 }

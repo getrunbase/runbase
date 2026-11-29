@@ -158,3 +158,29 @@ test("CodeFrame: sends hello on mount so a missed ready is repeated", async () =
     await act(async () => root.unmount());
   }
 });
+
+test("CodeFrame: a bundle load failure shows the error, no endless spinner", async () => {
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => {
+    root.render(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}}>
+        <CodeFrame
+          id="broken"
+          props={{}}
+          host={{
+            bundle: async () => {
+              throw new Error("Could not load the page code (HTTP 200)");
+            },
+            call: async () => null,
+          }}
+        />
+      </NextIntlClientProvider>,
+    );
+  });
+  const box = el.querySelector("[data-code-block]")!;
+  assert.equal(box.getAttribute("data-code-state"), "error");
+  assert.match(box.getAttribute("data-code-error") ?? "", /HTTP 200/);
+  await act(async () => root.unmount());
+});
