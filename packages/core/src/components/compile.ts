@@ -14,6 +14,7 @@ import { SourceMap } from "node:module";
 import { posix } from "node:path";
 import { build, type Message, type Plugin } from "esbuild";
 import { appError } from "../errors/app-error";
+import { lucideImports, lucideShim, lucideTable } from "./lucide";
 
 export const MAX_SOURCE = 100_000;
 export const MAX_BUNDLE = 300_000;
@@ -80,6 +81,7 @@ function plugin(
   deps: Map<string, ComponentDep & { source: string }>,
   dirs: string[],
   files?: Record<string, string>,
+  stdin?: string,
 ): Plugin {
   return {
     name: "imports",
@@ -95,6 +97,9 @@ function plugin(
         }
         if (a.kind === "entry-point" || (a.pluginData as { real?: true })?.real)
           return undefined;
+        // Per-icon re-exports of the lucide shim: normal resolution from the
+        // lucide-react folder (resolveDir).
+        if (a.namespace === "lucide") return undefined;
         // lucide-react internal files: normal resolution, React vendor.
         if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(a.importer))
           return a.path === "react" || a.path.startsWith("react/")
@@ -107,7 +112,26 @@ function plugin(
               resolveDir,
               pluginData: { real: true },
             });
-            if (!r.errors.length) return { path: r.path };
+            if (r.errors.length) continue;
+            // Source of the importer, to re-export only the icons it uses.
+            const source =
+              a.namespace === "pkg"
+                ? files?.[a.importer]
+                : a.namespace === "components"
+                  ? deps.get(a.importer)?.source
+                  : stdin;
+            const names = source === undefined ? null : lucideImports(source);
+            const table = names && lucideTable(r.path);
+            if (!table || !names || names.includes("icons"))
+              return { path: r.path };
+            return {
+              path: `${a.namespace}:${a.importer}`,
+              namespace: "lucide",
+              pluginData: {
+                contents: lucideShim(table, names),
+                dir: table.dir,
+              },
+            };
           }
           return { errors: [{ text: `lucide-react not found (${dirs})` }] };
         }
@@ -178,6 +202,10 @@ function plugin(
         loader: "tsx",
         pluginData: a.pluginData,
       }));
+      b.onLoad({ filter: /.*/, namespace: "lucide" }, (a) => {
+        const d = a.pluginData as { contents: string; dir: string };
+        return { contents: d.contents, resolveDir: d.dir, loader: "js" };
+      });
       b.onLoad({ filter: /.*/, namespace: "vendor" }, (a) => ({
         contents: `module.exports = globalThis.__vendor[${JSON.stringify(a.path)}];`,
         loader: "js",
@@ -236,7 +264,15 @@ export async function compileComponent(
         keepNames: true, // component names in React stacks
         legalComments: "none",
         logLevel: "silent",
-        plugins: [plugin(opts.resolve, deps, opts.dirs ?? resolveDirs())],
+        plugins: [
+          plugin(
+            opts.resolve,
+            deps,
+            opts.dirs ?? resolveDirs(),
+            undefined,
+            source,
+          ),
+        ],
       }),
       new Promise<never>((_, rej) => {
         timer = setTimeout(
