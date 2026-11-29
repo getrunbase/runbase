@@ -2583,6 +2583,14 @@
     "en": "Send a Slack message",
     "fr": "Envoyer un message Slack"
   },
+  "node.node.telegram.send_message": {
+    "en": "Sends a message from a Telegram bot to a chat. chatId is a numeric chat id or @channelusername. parseMode formats the text (MarkdownV2, HTML or Markdown).",
+    "fr": "Envoie un message depuis un bot Telegram vers une conversation. chatId est un identifiant de conversation numérique ou @nomducanal. parseMode met en forme le texte (MarkdownV2, HTML ou Markdown)."
+  },
+  "node.node.telegram.send_message.label": {
+    "en": "Send a Telegram message",
+    "fr": "Envoyer un message Telegram"
+  },
   "node.record.create": {
     "en": "Creates a record in an object of a database.",
     "fr": "Crée un enregistrement dans un objet d'une base de données."
