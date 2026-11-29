@@ -26,6 +26,8 @@ jobs:
           stale-pr-label: stale
           exempt-issue-labels: "status: accepted,roadmap,security,good first issue,help wanted"
           exempt-pr-labels: "status: accepted,roadmap,security"
+          # A pull request waiting on a maintainer review is never stale.
+          only-pr-labels: "status: waiting-on-author"
           exempt-all-milestones: true
           exempt-draft-pr: true
           stale-issue-message: >

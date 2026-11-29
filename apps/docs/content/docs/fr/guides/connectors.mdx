@@ -18,13 +18,27 @@ réseau limité aux domaines déclarés et des secrets limités aux noms déclar
   "license": "MIT",
   "type": "module",
   "runbase": { "entry": "index.ts", "label": "Acme" },
-  "dependencies": { "@getrunbase/node-sdk": "workspace:*", "zod": "^4.6.7" }
+  "scripts": {
+    "test": "node --import tsx --test \"*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "dependencies": { "@getrunbase/node-sdk": "workspace:*", "zod": "^4.6.7" },
+  "devDependencies": { "@types/node": "^22.20.5", "tsx": "^4.23.15" }
 }
 ```
+
+`runbase node init` crée aussi `index.ts`, `acme.test.ts`, `README.md`,
+`catalog.json`, `tsconfig.json` et `LICENSE`, comme `connectors/slack`.
+Lancez ensuite `pnpm install` pour que le workspace lie le nouveau paquet.
 
 Les connecteurs sont détectés dans `connectors/` et dans
 `node_modules/@getrunbase-connectors/` (ou dans les dossiers listés dans
 `RUNBASE_CONNECTORS_DIRS`).
+
+Ajoutez un `logo.svg` à côté de `package.json` (facultatif, mais fortement
+recommandé) : c'est le logo de l'application affiché sur le nœud dans
+l'éditeur de workflows et dans le catalogue. Utilisez le logo officiel du
+service, carré, idéalement sous 5 Ko.
 
 ## Définir un nœud
 
@@ -32,14 +46,13 @@ Les connecteurs sont détectés dans `connectors/` et dans
 import { z } from "zod";
 import { defineNode } from "@getrunbase/node-sdk";
 
-export default defineNode({
+export const createTicket = defineNode({
   id: "acme.create_ticket",
   label: "Create an Acme ticket",
   description: "Creates a support ticket in Acme.",
   inputs: z.object({ title: z.string().min(1), body: z.string() }),
   outputs: z.object({ id: z.string() }),
   auth: { secrets: ["ACME_TOKEN"], domains: ["api.acme.com"] },
-  examples: [{ input: { title: "Hi", body: "" } }],
   run: async (input, ctx) => {
     const res = await ctx.fetch("https://api.acme.com/tickets", {
       method: "POST",
@@ -50,17 +63,26 @@ export default defineNode({
     return { id: ((await res.json()) as { id: string }).id };
   },
 });
+
+export default [createTicket];
 ```
 
+- Exportez chaque nœud par son nom (les tests l'importent) et la liste par défaut.
 - `id` s'écrit `<connector>.<action>`, en minuscules.
 - `branches` (par défaut `["ok"]`) liste les sorties ; renvoyez
   `{ branch, output }` pour aiguiller l'exécution.
 - `sideEffect` vaut true par défaut dès qu'un domaine est déclaré : le nœud est
   alors simulé lors des exécutions à blanc.
+- `examples` sont joués par `runbase node test` sans réseau : `ctx.fetch`
+  refuse tout appel. Ajoutez-en seulement aux nœuds qui ne font aucune
+  requête. Testez les nœuds qui appellent une API dans `<slug>.test.ts` avec
+  un `fetch` simulé (`execute(input, { fetch, secrets })`), comme
+  `connectors/slack/slack.test.ts`.
 
 ## Connexions OAuth
 
-Pour les services qui demandent une connexion (Google, Microsoft…), déclarez
+Les connecteurs contribués utilisent une clé API, sauf si leur issue demande
+OAuth. Pour les services qui demandent une connexion (Google, Microsoft…), déclarez
 `auth.oauth` au lieu d'un secret de clé API :
 
 ```ts
@@ -91,11 +113,12 @@ auth: {
 ## Tester et publier
 
 ```sh
-pnpm runbase node init acme --dir connectors  # creates the skeleton
-pnpm runbase node test connectors/acme        # validates, runs the examples, checks the bundle
-pnpm runbase node dev connectors/acme         # reruns test on every change
-pnpm runbase node registry connectors         # updates connectors/registry.json
-pnpm runbase node publish connectors/acme     # tests, then publishes to npm
+pnpm test                                     # dans connectors/acme : tests unitaires avec un fetch simulé
+pnpm runbase node init acme --dir connectors  # crée le squelette
+pnpm runbase node test connectors/acme        # valide, joue les exemples, vérifie le bundle
+pnpm runbase node dev connectors/acme         # relance test à chaque modification
+pnpm runbase node registry connectors         # met à jour connectors/registry.json
+pnpm runbase node publish connectors/acme     # teste, puis publie sur npm
 ```
 
 Les connecteurs sont sous licence MIT. Le paquet `connectors/slack` en est un

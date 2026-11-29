@@ -1,0 +1,99 @@
+# Issue claiming:
+# - "/assign" in a comment assigns an accepted, unassigned issue to the
+#   commenter and sets its Status to "In progress" on the roadmap project;
+# - a comment that asks to take the issue without "/assign" gets a hint;
+# - an issue labelled "status: accepted" gets a "How to take this issue" section.
+# PROJECT_TOKEN (fine-grained token, organization permission Projects: read and
+# write) is needed because GITHUB_TOKEN cannot write to an organization project.
+name: Assign
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [labeled]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    name: Self-assign with /assign
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/assign')
+    steps:
+      - name: Assign the commenter
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          USER: ${{ github.event.comment.user.login }}
+          ASSIGNEES: ${{ join(github.event.issue.assignees.*.login, ',') }}
+          ACCEPTED: "${{ contains(github.event.issue.labels.*.name, 'status: accepted') }}"
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          # Adds the issue to project 1 if needed, then Status = In progress.
+          set_status() {
+            item=$(gh project item-add 1 --owner "${REPO%%/*}" --url "$ISSUE_URL" --format json --jq .id)
+            project=$(gh project view 1 --owner "${REPO%%/*}" --format json --jq .id)
+            read -r field option < <(gh project field-list 1 --owner "${REPO%%/*}" --format json \
+              --jq '.fields[] | select(.name == "Status") | "\(.id) \(.options[] | select(.name == "In progress") | .id)"')
+            gh project item-edit --project-id "$project" --id "$item" --field-id "$field" --single-select-option-id "$option"
+          }
+          if [ "$ACCEPTED" != "true" ]; then
+            msg="This issue is not accepted yet (label status: accepted). A maintainer will answer here."
+          elif [ -n "$ASSIGNEES" ]; then
+            msg="Already assigned to @$ASSIGNEES. Pick another issue, or ask here if it looks inactive."
+          else
+            gh issue edit "$ISSUE" -R "$REPO" --add-assignee "$USER"
+            if [ -n "$PROJECT_TOKEN" ]; then
+              GH_TOKEN="$PROJECT_TOKEN" set_status || echo "::warning::Could not set the project status."
+            fi
+            msg="Assigned to @$USER. Open a draft pull request with \"Closes #$ISSUE\" within 7 days, or the issue is released for someone else."
+          fi
+          gh issue comment "$ISSUE" -R "$REPO" --body "$msg"
+
+  hint:
+    name: Point to /assign
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      !startsWith(github.event.comment.body, '/assign') &&
+      github.event.comment.user.type != 'Bot' &&
+      github.event.issue.assignees[0] == null &&
+      contains(github.event.issue.labels.*.name, 'status: accepted')
+    steps:
+      - name: Answer a request to take the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          USER: ${{ github.event.comment.user.login }}
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          # ponytail: keyword heuristic; a miss only means no hint, it never assigns.
+          if printf '%s' "$BODY" | grep -Eiq "(work|working) on (this|it)|tak(e|ing) (this|it)|pick (this|it) up|assign (it to )?me|i('d| would) like to (work|help|contribute|do)|can i (work|take|do|have)"; then
+            gh issue comment "$ISSUE" -R "$REPO" --body "Thanks @$USER! To take this issue, comment \`/assign\`: you get assigned and the roadmap shows it in progress."
+          fi
+
+  how-to-take:
+    name: Add the "How to take this issue" section
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'issues' && github.event.label.name == 'status: accepted'
+    steps:
+      - name: Append the section once
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          body=$(gh issue view "$ISSUE" -R "$REPO" --json body --jq .body)
+          case "$body" in *"<!-- how-to-take -->"*) exit 0 ;; esac
+          printf '%s\n\n<!-- how-to-take -->\n## How to take this issue\n\nComment `/assign` to take it. Then open a draft pull request with `Closes #%s` within 7 days, otherwise the issue is released for someone else. See [Pick an issue](https://github.com/%s/blob/main/CONTRIBUTING.md#pick-an-issue).\n' "$body" "$ISSUE" "$REPO" > body.md
+          gh issue edit "$ISSUE" -R "$REPO" --body-file body.md

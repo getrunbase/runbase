@@ -1194,6 +1194,435 @@
       ]
     },
     {
+      "name": "@getrunbase-connectors/pipedrive",
+      "version": "0.1.0",
+      "label": "Pipedrive",
+      "description": "Upsert persons, create deals and search persons, organizations or deals in Pipedrive.",
+      "path": "pipedrive",
+      "nodes": [
+        {
+          "id": "pipedrive.upsert_person",
+          "label": "Upsert a person",
+          "description": "Finds a Pipedrive person by email, then updates the existing person or creates a new one.",
+          "branches": [
+            "ok"
+          ],
+          "sideEffect": true,
+          "auth": {
+            "secrets": [
+              "PIPEDRIVE_API_TOKEN"
+            ],
+            "domains": [
+              "api.pipedrive.com"
+            ]
+          },
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string",
+                "minLength": 3,
+                "description": "Email address used to match an existing person"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Full name of the person"
+              },
+              "phone": {
+                "description": "Primary phone number",
+                "type": "string",
+                "minLength": 1
+              },
+              "organizationId": {
+                "description": "Pipedrive organization ID to link",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ownerId": {
+                "description": "Pipedrive user ID who owns the person",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "visibleTo": {
+                "description": "Visibility level (1 owner, 3 entire company, 5 owner and followers, 7 everyone)",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              }
+            },
+            "required": [
+              "email",
+              "name"
+            ]
+          },
+          "outputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "phone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "organizationId": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "created": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email",
+              "phone",
+              "organizationId",
+              "created"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "id": "pipedrive.create_deal",
+          "label": "Create a deal",
+          "description": "Creates a deal in Pipedrive with optional value, currency, person, organization and stage.",
+          "branches": [
+            "ok"
+          ],
+          "sideEffect": true,
+          "auth": {
+            "secrets": [
+              "PIPEDRIVE_API_TOKEN"
+            ],
+            "domains": [
+              "api.pipedrive.com"
+            ]
+          },
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Title of the deal"
+              },
+              "value": {
+                "description": "Monetary value of the deal",
+                "type": "number",
+                "minimum": 0
+              },
+              "currency": {
+                "description": "Three-letter ISO currency code, e.g. EUR or USD",
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "personId": {
+                "description": "Pipedrive person ID to link",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "organizationId": {
+                "description": "Pipedrive organization ID to link",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "stageId": {
+                "description": "Pipedrive stage ID",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pipelineId": {
+                "description": "Pipedrive pipeline ID",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ownerId": {
+                "description": "Pipedrive user ID who owns the deal",
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "default": "open",
+                "description": "Initial deal status",
+                "type": "string",
+                "enum": [
+                  "open",
+                  "won",
+                  "lost"
+                ]
+              },
+              "expectedCloseDate": {
+                "description": "Expected close date (YYYY-MM-DD)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ]
+          },
+          "outputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "currency": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "personId": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "organizationId": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "stageId": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "value",
+              "currency",
+              "status",
+              "personId",
+              "organizationId",
+              "stageId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "id": "pipedrive.search",
+          "label": "Search Pipedrive",
+          "description": "Searches Pipedrive persons, organizations or deals by term, with optional type filtering and cursor pagination.",
+          "branches": [
+            "ok"
+          ],
+          "sideEffect": false,
+          "auth": {
+            "secrets": [
+              "PIPEDRIVE_API_TOKEN"
+            ],
+            "domains": [
+              "api.pipedrive.com"
+            ]
+          },
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "term": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Search term (at least 2 characters unless exactMatch is true)"
+              },
+              "itemTypes": {
+                "default": [
+                  "person",
+                  "organization",
+                  "deal"
+                ],
+                "description": "Entity types to search",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "person",
+                    "organization",
+                    "deal"
+                  ]
+                }
+              },
+              "exactMatch": {
+                "default": false,
+                "description": "Match only exact values (case-insensitive)",
+                "type": "boolean"
+              },
+              "limit": {
+                "default": 50,
+                "description": "Maximum number of results to return (1 to 100)",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "cursor": {
+                "description": "Pagination cursor returned by a previous search",
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "term"
+            ]
+          },
+          "outputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "phone": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "value": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "currency": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "organizationId": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "organizationName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "personId": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "personName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "score": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "name",
+                    "email",
+                    "phone",
+                    "value",
+                    "currency",
+                    "status",
+                    "organizationId",
+                    "organizationName",
+                    "personId",
+                    "personName",
+                    "score"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "nextCursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "items",
+              "nextCursor"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    {
       "name": "@getrunbase-connectors/slack",
       "version": "0.1.0",
       "label": "Slack",

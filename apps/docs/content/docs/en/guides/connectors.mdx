@@ -18,13 +18,26 @@ limited to the declared names.
   "license": "MIT",
   "type": "module",
   "runbase": { "entry": "index.ts", "label": "Acme" },
-  "dependencies": { "@getrunbase/node-sdk": "workspace:*", "zod": "^4.6.7" }
+  "scripts": {
+    "test": "node --import tsx --test \"*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "dependencies": { "@getrunbase/node-sdk": "workspace:*", "zod": "^4.6.7" },
+  "devDependencies": { "@types/node": "^22.20.5", "tsx": "^4.23.15" }
 }
 ```
+
+`runbase node init` also creates `index.ts`, `acme.test.ts`, `README.md`,
+`catalog.json`, `tsconfig.json` and `LICENSE`, like `connectors/slack`. Run
+`pnpm install` afterwards so the workspace links the new package.
 
 Connectors are discovered in `connectors/` and in
 `node_modules/@getrunbase-connectors/` (or the folders listed in
 `RUNBASE_CONNECTORS_DIRS`).
+
+Add a `logo.svg` next to `package.json` (optional, but strongly recommended):
+it is the app logo shown on the node in the workflow editor and in the
+catalog. Use the service's official mark, square, ideally under 5 KB.
 
 ## Defining a node
 
@@ -32,14 +45,13 @@ Connectors are discovered in `connectors/` and in
 import { z } from "zod";
 import { defineNode } from "@getrunbase/node-sdk";
 
-export default defineNode({
+export const createTicket = defineNode({
   id: "acme.create_ticket",
   label: "Create an Acme ticket",
   description: "Creates a support ticket in Acme.",
   inputs: z.object({ title: z.string().min(1), body: z.string() }),
   outputs: z.object({ id: z.string() }),
   auth: { secrets: ["ACME_TOKEN"], domains: ["api.acme.com"] },
-  examples: [{ input: { title: "Hi", body: "" } }],
   run: async (input, ctx) => {
     const res = await ctx.fetch("https://api.acme.com/tickets", {
       method: "POST",
@@ -50,16 +62,24 @@ export default defineNode({
     return { id: ((await res.json()) as { id: string }).id };
   },
 });
+
+export default [createTicket];
 ```
 
+- Export each node by name (the tests import it) and the list by default.
 - `id` is `<connector>.<action>` in lowercase.
 - `branches` (default `["ok"]`) lists the outputs; return
   `{ branch, output }` to route.
 - `sideEffect` defaults to true when a domain is declared: the node is
   simulated in dry runs.
+- `examples` are played by `runbase node test` without network: `ctx.fetch`
+  refuses every call. Add them only to nodes that make no request. Test
+  nodes that call an API in `<slug>.test.ts` with a mocked `fetch`
+  (`execute(input, { fetch, secrets })`), like `connectors/slack/slack.test.ts`.
 
 ## OAuth connections
 
+Contributed connectors use an API key unless their issue asks for OAuth.
 For services that require a sign-in (Google, Microsoft…), declare
 `auth.oauth` instead of an API key secret:
 
@@ -91,6 +111,7 @@ auth: {
 ## Testing and publishing
 
 ```sh
+pnpm test                                     # in connectors/acme: unit tests with a mocked fetch
 pnpm runbase node init acme --dir connectors  # creates the skeleton
 pnpm runbase node test connectors/acme        # validates, runs the examples, checks the bundle
 pnpm runbase node dev connectors/acme         # reruns test on every change

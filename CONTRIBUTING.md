@@ -8,6 +8,14 @@ By participating, you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Before we can merge your first pull request, you must sign the [CLA](CLA.md). The CLA Assistant bot comments on your pull request: reply with the sentence it gives you. You sign once, for all your future contributions.
 
+## Pick an issue
+
+1. Find an open issue labelled `status: accepted`. New to the project? Start with [`good first issue`](../../issues?q=is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee).
+2. Comment `/assign` on it. The bot assigns you and the [roadmap](ROADMAP.md) shows it in progress. An issue that already has an assignee is taken: pick another one, or ask on the issue if it looks inactive.
+3. Open a draft pull request with `Closes #<issue>` in the description within 7 days, otherwise the issue is released for someone else. A pull request that closes an unassigned issue assigns it to you.
+
+Questions about the scope go in the issue, before you write code.
+
 ## Development setup
 
 Requirements:
@@ -121,13 +129,13 @@ Review process:
 
 A connector adds action nodes (send an email, create a deal, add a lead...) that any workflow can use. It is the easiest way to make a first contribution.
 
-1. **Pick an issue.** Open issues are listed under the [`area: connectors`](../../issues?q=is%3Aopen+label%3A%22area%3A+connectors%22) label; start with `good first issue`. Comment on the issue so a maintainer assigns it to you. For a service with no issue, open a [connector request](../../issues/new?template=connector_request.yml) first.
-2. **Copy the example.** `connectors/slack/` is the complete reference. Run `pnpm runbase node init <slug> --dir connectors`, then align the files with it:
+1. **Pick an issue.** Open issues are listed under the [`area: connectors`](../../issues?q=is%3Aopen+label%3A%22area%3A+connectors%22) label; start with `good first issue`, then take it as described in [Pick an issue](#pick-an-issue). For a service with no issue, open a [connector request](../../issues/new?template=connector_request.yml) first.
+2. **Copy the example.** `connectors/slack/` is the complete reference. Run `pnpm runbase node init <slug> --dir connectors` then `pnpm install`. The skeleton has the same files as Slack:
    - `index.ts`: the nodes, written with `defineNode` (ids `<slug>.<action>`, zod inputs and outputs, `auth.secrets` and `auth.domains`);
    - `<slug>.test.ts`: tests against a mocked `fetch`, no network call;
    - `README.md`: the nodes and the setup (where to create the key, which secret name);
    - `catalog.json`, `package.json`, `tsconfig.json`, `LICENSE` (MIT).
-3. **Test.** `pnpm test` in the connector folder, then `pnpm runbase node test connectors/<slug>`.
+3. **Test.** `pnpm test` in the connector folder (no database needed), then `pnpm runbase node test connectors/<slug>`.
 4. **Update the registry.** `pnpm runbase node registry connectors` regenerates `connectors/registry.json`. Commit it with the connector.
 5. **Try it for real.** Run a workflow step against a real account of the service and say so in the pull request.
 6. **Open the pull request** with `Closes #<issue>` and sign the CLA when the bot asks (see [Contributor License Agreement](#contributor-license-agreement)). Without it, the pull request cannot be merged.

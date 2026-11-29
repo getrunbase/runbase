@@ -10,14 +10,27 @@
 // `../lib/y`, optional .ts/.tsx extension, folder `index.tsx`) resolved
 // from the `files` map (no FS), per-package caps and external sourcemap
 // to map compile and runtime errors back to file:line:column.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { SourceMap } from "node:module";
-import { posix } from "node:path";
-import { build, type Message, type Plugin } from "esbuild";
+import { dirname, join, posix } from "node:path";
+import {
+  context,
+  version as esbuildVersion,
+  type BuildOptions,
+  type Message,
+  type Plugin,
+} from "esbuild";
 import { appError } from "../errors/app-error";
+import { logger } from "../logger";
+import { lucideImports, lucideShim, lucideTable } from "./lucide";
 
 export const MAX_SOURCE = 100_000;
 export const MAX_BUNDLE = 300_000;
 const TIMEOUT_MS = 5_000;
+// Save-time compile (page.update/publish, first view of a legacy page): off
+// the request path of a viewer, so a slower host gets more room.
+export const STORE_TIMEOUT_MS = 20_000;
 // Per-package caps.
 export const MAX_PACKAGE_SOURCE = 500_000;
 export const MAX_PACKAGE_FILES = 100;
@@ -57,7 +70,69 @@ const HERE = import.meta.dirname as string | undefined;
 export const resolveDirs = () =>
   [HERE, process.cwd()].filter((d): d is string => !!d);
 
+// Bump when compile options or the vendor contract change: stored page
+// bundles compiled with another key are recompiled on the next view.
+const COMPILER_REV = 1;
+// Version of the lucide-react install esbuild bundles from `dirs`. Plain
+// file walk (node_modules lookup, like esbuild): `require` is rewritten by the
+// Next bundler, so it gave "?" in the web server and a real version in the
+// worker, and both kept overwriting each other's stored bundles.
+export function lucideVersion(dirs = resolveDirs()) {
+  for (let d of dirs)
+    for (;;) {
+      try {
+        const pkg = JSON.parse(
+          readFileSync(
+            join(d, "node_modules/lucide-react/package.json"),
+            "utf8",
+          ),
+        ) as { version?: string };
+        if (pkg.version) return pkg.version;
+      } catch {
+        // parent folder
+      }
+      const up = dirname(d);
+      if (up === d) break;
+      d = up;
+    }
+  throw appError("pages.lucideMissing", "lucide-react not found from {dirs}", {
+    dirs: dirs.join(", "),
+  });
+}
+let compilerKey: string | undefined;
+// Identifies the compiler output format (esbuild, lucide-react, options).
+export const getCompilerKey = () =>
+  (compilerKey ??= `${COMPILER_REV}:esbuild@${esbuildVersion}:lucide@${lucideVersion()}`);
+
 type Chain = { chain: string[] };
+
+// Builds with a time limit. On timeout the build is cancelled and disposed
+// (Promise.race alone leaves esbuild working, so timed-out saves piled up CPU).
+async function buildWithTimeout(
+  options: BuildOptions & { write: false },
+  timeoutMs: number,
+) {
+  const ctx = await context(options);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void ctx.cancel();
+  }, timeoutMs);
+  try {
+    const r = await ctx.rebuild();
+    if (timedOut) throw timeoutError(timeoutMs);
+    return r as typeof r & { outputFiles: NonNullable<typeof r.outputFiles> };
+  } catch (e) {
+    throw timedOut ? timeoutError(timeoutMs) : e;
+  } finally {
+    clearTimeout(timer);
+    void ctx.dispose();
+  }
+}
+const timeoutError = (max: number) =>
+  appError("pages.compileTimeout", "compilation too long (max {max} ms)", {
+    max,
+  });
 
 // Resolves `spec` relative to `from` in the package map.
 function resolveRelative(
@@ -80,6 +155,7 @@ function plugin(
   deps: Map<string, ComponentDep & { source: string }>,
   dirs: string[],
   files?: Record<string, string>,
+  stdin?: string,
 ): Plugin {
   return {
     name: "imports",
@@ -95,6 +171,9 @@ function plugin(
         }
         if (a.kind === "entry-point" || (a.pluginData as { real?: true })?.real)
           return undefined;
+        // Per-icon re-exports of the lucide shim: normal resolution from the
+        // lucide-react folder (resolveDir).
+        if (a.namespace === "lucide") return undefined;
         // lucide-react internal files: normal resolution, React vendor.
         if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(a.importer))
           return a.path === "react" || a.path.startsWith("react/")
@@ -107,7 +186,26 @@ function plugin(
               resolveDir,
               pluginData: { real: true },
             });
-            if (!r.errors.length) return { path: r.path };
+            if (r.errors.length) continue;
+            // Source of the importer, to re-export only the icons it uses.
+            const source =
+              a.namespace === "pkg"
+                ? files?.[a.importer]
+                : a.namespace === "components"
+                  ? deps.get(a.importer)?.source
+                  : stdin;
+            const names = source === undefined ? null : lucideImports(source);
+            const table = names && lucideTable(r.path);
+            if (!table || !names || names.includes("icons"))
+              return { path: r.path };
+            return {
+              path: `${a.namespace}:${a.importer}`,
+              namespace: "lucide",
+              pluginData: {
+                contents: lucideShim(table, names),
+                dir: table.dir,
+              },
+            };
           }
           return { errors: [{ text: `lucide-react not found (${dirs})` }] };
         }
@@ -178,6 +276,10 @@ function plugin(
         loader: "tsx",
         pluginData: a.pluginData,
       }));
+      b.onLoad({ filter: /.*/, namespace: "lucide" }, (a) => {
+        const d = a.pluginData as { contents: string; dir: string };
+        return { contents: d.contents, resolveDir: d.dir, loader: "js" };
+      });
       b.onLoad({ filter: /.*/, namespace: "vendor" }, (a) => ({
         contents: `module.exports = globalThis.__vendor[${JSON.stringify(a.path)}];`,
         loader: "js",
@@ -190,11 +292,14 @@ function plugin(
 // not act on: keep the package-relative part only.
 const NODE_MODULES =
   /(?:[^\s"'`()]*[\\/])?node_modules[\\/](?:\.pnpm[\\/][^\\/\s]+[\\/]node_modules[\\/])?/g;
-export const stripInternalPaths = (s: string) => s.replace(NODE_MODULES, "");
+// Virtual lucide shim paths ("lucide:pkg:index.tsx") read as lucide-react.
+const LUCIDE_PATH = /lucide:[^"\s]+/g;
+export const stripInternalPaths = (s: string) =>
+  s.replace(LUCIDE_PATH, "lucide-react").replace(NODE_MODULES, "");
 
 const toError = (m: Message): CompileError => ({
   ...(m.location?.file
-    ? { file: stripInternalPaths(m.location.file.replace(/^pkg:/, "")) }
+    ? { file: stripInternalPaths(m.location.file).replace(/^pkg:/, "") }
     : {}),
   line: m.location?.line,
   col: m.location?.column,
@@ -215,11 +320,10 @@ export async function compileComponent(
     return {
       errors: [{ text: `source too large (max ${MAX_SOURCE} bytes)` }],
     };
-  let timer: NodeJS.Timeout | undefined;
   const deps = new Map<string, ComponentDep & { source: string }>();
   try {
-    const r = await Promise.race([
-      build({
+    const r = await buildWithTimeout(
+      {
         stdin: {
           contents: source,
           loader: "tsx",
@@ -236,22 +340,18 @@ export async function compileComponent(
         keepNames: true, // component names in React stacks
         legalComments: "none",
         logLevel: "silent",
-        plugins: [plugin(opts.resolve, deps, opts.dirs ?? resolveDirs())],
-      }),
-      new Promise<never>((_, rej) => {
-        timer = setTimeout(
-          () =>
-            rej(
-              appError(
-                "pages.compileTimeout",
-                "compilation too long (max {max} ms)",
-                { max: TIMEOUT_MS },
-              ),
-            ),
-          TIMEOUT_MS,
-        );
-      }),
-    ]);
+        plugins: [
+          plugin(
+            opts.resolve,
+            deps,
+            opts.dirs ?? resolveDirs(),
+            undefined,
+            source,
+          ),
+        ],
+      },
+      TIMEOUT_MS,
+    );
     const bundle = r.outputFiles[0]!.text;
     if (Buffer.byteLength(bundle) > MAX_BUNDLE)
       return {
@@ -280,8 +380,6 @@ export async function compileComponent(
         ? errs.map(toError)
         : [{ text: (e as Error).message }],
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -289,12 +387,86 @@ export type PackageResult =
   | { bundle: string; map: string; errors: [] }
   | { bundle?: undefined; map?: undefined; errors: CompileError[] };
 
+// In-memory LRU of successful compiles, keyed by a hash of entry + files +
+// resolve dirs: the iframe route recompiles the same package on every view.
+const CACHE_MAX = 32;
+const cache = new Map<string, PackageResult>();
+
+export function packageKey(
+  files: Record<string, string>,
+  entry: string,
+  dirs: string[],
+) {
+  // Compiler key included so the in-memory cache agrees with stored bundles.
+  const h = createHash("sha256").update(
+    JSON.stringify([getCompilerKey(), entry, dirs]),
+  );
+  for (const p of Object.keys(files).sort())
+    h.update(`\0${p}\0${files[p]!.length}\0${files[p]}`);
+  return h.digest("hex");
+}
+
+export const clearPackageCache = () => cache.clear();
+
 // Compiles a package (path -> source map) from `entry`. `map` = v3 sourcemap
-// of the bundle (sources = package paths), see originalPosition.
+// of the bundle (sources = package paths, no sourcesContent: the sources are
+// already stored), see originalPosition.
 export async function compilePackage(
   files: Record<string, string>,
   entry = "index.tsx",
-  opts: { dirs?: string[] } = {},
+  opts: { dirs?: string[]; timeoutMs?: number } = {},
+): Promise<PackageResult> {
+  const dirs = opts.dirs ?? resolveDirs();
+  const key = packageKey(files, entry, dirs);
+  const hit = cache.get(key);
+  if (hit) {
+    cache.delete(key); // refresh LRU order
+    cache.set(key, hit);
+    return hit;
+  }
+  const start = performance.now();
+  const r = await compileUncached(files, entry, dirs, opts.timeoutMs ?? TIMEOUT_MS);
+  const ms = Math.round(performance.now() - start);
+  logger.info(
+    {
+      compileMs: ms,
+      files: Object.keys(files).length,
+      bundleBytes: r.bundle?.length,
+      errors: r.errors.length,
+    },
+    "page compiled",
+  );
+  if (r.bundle) {
+    cache.set(key, r);
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+  }
+  return r;
+}
+
+// Startup warm-up: spawns the esbuild service and parses the lucide barrel
+// so the first real page view does not pay for it.
+export async function warmCompiler() {
+  const start = performance.now();
+  const r = await compileUncached(
+    {
+      "index.tsx":
+        'import { Check } from "lucide-react";\nexport default () => <Check />;',
+    },
+    "index.tsx",
+    resolveDirs(),
+    TIMEOUT_MS,
+  );
+  logger.info(
+    { compileMs: Math.round(performance.now() - start), errors: r.errors.length },
+    "page compiler warmed up",
+  );
+}
+
+async function compileUncached(
+  files: Record<string, string>,
+  entry: string,
+  dirs: string[],
+  timeoutMs: number,
 ): Promise<PackageResult> {
   const paths = Object.keys(files);
   if (paths.length > MAX_PACKAGE_FILES)
@@ -306,13 +478,13 @@ export async function compilePackage(
     };
   if (!(entry in files))
     return { errors: [{ file: entry, text: `entry not found: ${entry}` }] };
-  let timer: NodeJS.Timeout | undefined;
   try {
-    const r = await Promise.race([
-      build({
+    const r = await buildWithTimeout(
+      {
         entryPoints: [entry],
         outfile: "bundle.js",
         sourcemap: "external",
+        sourcesContent: false,
         bundle: true,
         write: false,
         format: "iife",
@@ -325,23 +497,11 @@ export async function compilePackage(
         legalComments: "none",
         logLevel: "silent",
         plugins: [
-          plugin(undefined, new Map(), opts.dirs ?? resolveDirs(), files),
+          plugin(undefined, new Map(), dirs, files),
         ],
-      }),
-      new Promise<never>((_, rej) => {
-        timer = setTimeout(
-          () =>
-            rej(
-              appError(
-                "pages.compileTimeout",
-                "compilation too long (max {max} ms)",
-                { max: TIMEOUT_MS },
-              ),
-            ),
-          TIMEOUT_MS,
-        );
-      }),
-    ]);
+      },
+      timeoutMs,
+    );
     const out = (ext: string) =>
       r.outputFiles.find((f) => f.path.endsWith(ext))!.text;
     const bundle = out(".js");
@@ -370,8 +530,6 @@ export async function compilePackage(
         ? errs.map(toError)
         : [{ text: (e as Error).message }],
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -379,7 +537,12 @@ export async function compilePackage(
 export function originalPosition(map: string, line: number, col: number) {
   const o = new SourceMap(JSON.parse(map)).findOrigin(line, col);
   return "fileName" in o
-    ? { file: o.fileName, line: o.lineNumber, col: o.columnNumber }
+    ? {
+        file: o.fileName,
+        line: Math.max(1, o.lineNumber),
+        // A frame past the mapped range yields a negative column.
+        col: Math.max(1, o.columnNumber),
+      }
     : undefined;
 }
 

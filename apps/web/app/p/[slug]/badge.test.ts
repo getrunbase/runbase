@@ -3,7 +3,10 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { invalidateEntitlements } from "@getrunbase/core/entitlements";
-import { registerExtensions, resetExtensions } from "@getrunbase/core/extensions";
+import {
+  registerExtensions,
+  resetExtensions,
+} from "@getrunbase/core/extensions";
 import { showBadge } from "./badge";
 
 afterEach(() => {

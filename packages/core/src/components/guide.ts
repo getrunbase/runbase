@@ -60,7 +60,7 @@ Data-bound blocks, built on the SDK and @ui. Each one handles its own loading, e
 - **Colors**: semantic tokens only (bg-background, bg-card, bg-muted, text-foreground, text-muted-foreground, border, primary, destructive, chart-1 to chart-5). Never \`#hex\`, \`rgb()\` or palette classes (\`bg-blue-500\`). No custom colors, fonts, radii or shadows: the look is fixed by the platform.
 - **Typography**: \`text-sm\` by default, \`tabular-nums\` for numbers, \`truncate\` + \`min-w-0\` for long text.
 - **Surfaces**: \`Card\` from @ui/card for grouped content, no nested cards, no decorative gradients or images.
-- **Icons**: lucide-react \`size-4\`, always with text or an \`aria-label\`.
+- **Icons**: lucide-react \`size-4\`, always with text or an \`aria-label\`. Use named imports (\`import { Users } from "lucide-react"\`): \`import * as\` and \`{ icons }\` bundle every icon and slow the page down.
 
 ## States (all required)
 - **Loading**: kit blocks show skeletons; custom components use \`Skeleton\` (@ui/skeleton) in the final shape, never a lone "Loading…".

@@ -6,12 +6,13 @@ A readable version is published on the website: [getrunbase.com/roadmap](https:/
 
 ## Columns
 
-| Column          | Meaning                                                                                                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Ideas**       | Proposals under discussion, usually from [Discussions, Ideas](https://github.com/getrunbase/runbase/discussions/categories/ideas). No commitment. |
-| **Planned**     | Accepted work, labelled `roadmap` and `status: accepted`. Contributions are welcome: comment on the issue before you start.                       |
-| **In progress** | Someone is working on it. A linked pull request or a draft is expected.                                                                           |
-| **Shipped**     | Released. See the [CHANGELOG](CHANGELOG.md) and the [releases](https://github.com/getrunbase/runbase/releases).                                   |
+| Column          | Meaning                                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ideas**       | Proposals under discussion, usually from [Discussions, Ideas](https://github.com/getrunbase/runbase/discussions/categories/ideas). No commitment.     |
+| **Planned**     | Accepted work, labelled `roadmap` and `status: accepted`. Contributions are welcome: comment `/assign` on the issue to take it.                       |
+| **In progress** | Someone is working on it. A linked pull request or a draft is expected.                                                                               |
+| **In review**   | A pull request that closes the issue is open and waiting for review.                                                                                  |
+| **Shipped**     | Merged on `main`, released in the next version. See the [CHANGELOG](CHANGELOG.md) and the [releases](https://github.com/getrunbase/runbase/releases). |
 
 ## How an item moves
 
