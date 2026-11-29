@@ -5672,6 +5672,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "bundle_errors": {
+          "name": "bundle_errors",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "deps": {
           "name": "deps",
           "type": "jsonb",
@@ -5830,6 +5836,12 @@
         "bundle_key": {
           "name": "bundle_key",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bundle_errors": {
+          "name": "bundle_errors",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

@@ -1,4 +1,4 @@
-// Synthetic page packages for compile benchmarks and tests.
+// Test-only: synthetic page packages for compile benchmarks and tests (never imported by runtime code).
 const UI = [
   "button",
   "card",

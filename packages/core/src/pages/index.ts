@@ -18,6 +18,7 @@ import {
   originalPosition,
   packageCompileError,
   STORE_TIMEOUT_MS,
+  type CompileError,
 } from "../components/compile";
 import { handleSdkCall, permissionsSchema } from "../components/sdk";
 import { parseIcon } from "./icon";
@@ -98,27 +99,30 @@ async function load(tx: Tx, ctx: TenantContext, id: string) {
   const [p] = await tx.select().from(pages).where(inWs(ctx, id));
   return p ?? null;
 }
-
-// Refuses to publish a package that does not compile, whatever the renderer
-// status: the server-side build is the floor of every publish.
-async function assertCompiles(p: { files: PageFiles; entry: string }) {
-  const r = await compilePackage(p.files, p.entry);
-  if (!r.bundle) throw packageCompileError(r.errors);
-}
 type PageRow = NonNullable<Awaited<ReturnType<typeof load>>>;
 
-// Stored compiled output (pages and page_versions columns).
+// Stored compiled output (pages and page_versions columns). A failed compile
+// is stored too (bundle null, bundleErrors set) so it is not retried per view.
 type Compiled = {
   bundle: string | null;
   bundleMap: string | null;
   bundleKey: string | null;
+  bundleErrors: CompileError[] | null;
 };
 const NOT_COMPILED: Compiled = {
   bundle: null,
   bundleMap: null,
   bundleKey: null,
+  bundleErrors: null,
 };
-const fresh = (c: Compiled) => !!c.bundle && c.bundleKey === getCompilerKey();
+// Compiled (or failed) with the current compiler: no need to compile again.
+const fresh = (c: Compiled) => c.bundleKey === getCompilerKey();
+const compiledOf = (c: Compiled): Compiled => ({
+  bundle: c.bundle,
+  bundleMap: c.bundleMap,
+  bundleKey: c.bundleKey,
+  bundleErrors: c.bundleErrors,
+});
 
 // Compiles a package for storage (save time or first view, never on every view).
 async function compileStored(p: { files: PageFiles; entry: string }) {
@@ -126,10 +130,34 @@ async function compileStored(p: { files: PageFiles; entry: string }) {
     timeoutMs: STORE_TIMEOUT_MS,
   });
   const compiled: Compiled = r.bundle
-    ? { bundle: r.bundle, bundleMap: r.map, bundleKey: getCompilerKey() }
-    : NOT_COMPILED;
+    ? {
+        bundle: r.bundle,
+        bundleMap: r.map,
+        bundleKey: getCompilerKey(),
+        bundleErrors: null,
+      }
+    : {
+        ...NOT_COMPILED,
+        bundleKey: getCompilerKey(),
+        bundleErrors: r.errors.length ? r.errors : [{ text: "unknown error" }],
+      };
   return { compiled, errors: r.errors };
 }
+
+// Stored output when fresh, otherwise a new compile (outside any transaction).
+const ensureCompiled = async (
+  p: Compiled & { files: PageFiles; entry: string },
+) => (fresh(p) ? compiledOf(p) : (await compileStored(p)).compiled);
+
+// Never publish a package that does not compile.
+function requireBundle(c: Compiled) {
+  if (!c.bundle) throw packageCompileError(c.bundleErrors ?? []);
+}
+
+const sameSources = (
+  a: { files: PageFiles; entry: string },
+  b: { files: PageFiles; entry: string },
+) => a.entry === b.entry && JSON.stringify(a.files) === JSON.stringify(b.files);
 
 // Rows returned to callers: the compiled output stays server side.
 function strip<T extends Partial<Compiled>>(row: T) {
@@ -137,6 +165,7 @@ function strip<T extends Partial<Compiled>>(row: T) {
   delete rest.bundle;
   delete rest.bundleMap;
   delete rest.bundleKey;
+  delete rest.bundleErrors;
   return rest as Omit<T, keyof Compiled>;
 }
 
@@ -148,8 +177,15 @@ async function version(tx: Tx, pageId: string, v: number) {
   return row ?? null;
 }
 
-// Pins the draft as a new published version.
-async function publishRow(tx: Tx, ctx: TenantContext, p: PageRow) {
+// Pins the draft as a new published version. `compiled`: output of `p`'s
+// sources, compiled beforehand outside the transaction (no lock held).
+async function publishRow(
+  tx: Tx,
+  ctx: TenantContext,
+  p: PageRow,
+  compiled: Compiled,
+) {
+  requireBundle(compiled);
   // First publish: counts against quota:pages (published pages of the
   // organization, every workspace). Owner connection: RLS scopes the
   // tenant transaction to one workspace.
@@ -172,7 +208,6 @@ async function publishRow(tx: Tx, ctx: TenantContext, p: PageRow) {
     .orderBy(desc(pageVersions.version))
     .limit(1);
   const v = (last?.version ?? 0) + 1;
-  const compiled = fresh(p) ? p : (await compileStored(p)).compiled;
   // Old versions keep their sources only (page.restore recompiles).
   await tx
     .update(pageVersions)
@@ -184,9 +219,7 @@ async function publishRow(tx: Tx, ctx: TenantContext, p: PageRow) {
     version: v,
     files: p.files,
     entry: p.entry,
-    bundle: compiled.bundle,
-    bundleMap: compiled.bundleMap,
-    bundleKey: compiled.bundleKey,
+    ...compiled,
     deps: p.deps,
     permissions: p.permissions,
   });
@@ -197,7 +230,7 @@ async function publishRow(tx: Tx, ctx: TenantContext, p: PageRow) {
       hasDraft: false,
       updatedAt: new Date(),
       // Draft = published: share the compiled output.
-      ...(!fresh(p) && compiled),
+      ...compiled,
     })
     .where(inWs(ctx, p.id))
     .returning();
@@ -249,19 +282,18 @@ async function editDraft(
 // stripped) and the compile errors.
 async function storeDraft(ctx: TenantContext, row: PageRow) {
   const { compiled, errors } = await compileStored(row);
-  if (compiled.bundle)
-    await withTenant(ctx, (tx) =>
-      tx
-        .update(pages)
-        .set(compiled)
-        .where(
-          and(
-            inWs(ctx, row.id),
-            eq(pages.files, row.files),
-            eq(pages.entry, row.entry),
-          ),
+  await withTenant(ctx, (tx) =>
+    tx
+      .update(pages)
+      .set(compiled)
+      .where(
+        and(
+          inWs(ctx, row.id),
+          eq(pages.files, row.files),
+          eq(pages.entry, row.entry),
         ),
-    );
+      ),
+  );
   return { ...strip(row), compileErrors: errors };
 }
 
@@ -308,9 +340,12 @@ async function compiledPage(
     return { ...v, version: v.version };
   });
   if (!p) throw appError("pages.notFound", "Page not found: {id}", { id });
-  if (fresh(p)) return p as typeof p & { bundle: string; bundleMap: string };
-  const { compiled, errors } = await compileStored(p);
-  if (!compiled.bundle) throw packageCompileError(errors);
+  if (fresh(p)) {
+    requireBundle(p);
+    return p as typeof p & { bundle: string; bundleMap: string };
+  }
+  // Stored even on failure: a broken page is not recompiled on every view.
+  const { compiled } = await compileStored(p);
   await withTenant(ctx, (tx) =>
     p.version === null
       ? tx
@@ -333,6 +368,7 @@ async function compiledPage(
             ),
           ),
   );
+  requireBundle(compiled);
   return { ...p, ...compiled } as typeof p & {
     bundle: string;
     bundleMap: string;
@@ -439,8 +475,12 @@ export const pagesService = {
     checkFiles(input.files, entry);
     checkPermissions(input.permissions);
     const icon = input.icon ? parseIcon(input.icon) : undefined;
-    if (input.publish) await assertCompiles({ files: input.files, entry });
-    return withTenant(ctx, async (tx) => {
+    const { compiled, errors } = await compileStored({
+      files: input.files,
+      entry,
+    });
+    if (input.publish) requireBundle(compiled);
+    const row = await withTenant(ctx, async (tx) => {
       const [p] = await tx
         .insert(pages)
         .values({
@@ -452,15 +492,13 @@ export const pagesService = {
           entry,
           deps: input.deps ?? {},
           permissions: input.permissions ?? {},
+          ...compiled,
         })
         .returning();
       await audit(tx, ctx, "page.create", res(p!.id), { name: input.name });
-      return input.publish ? publishRow(tx, ctx, p!) : p!;
-    }).then((row) =>
-      row.hasDraft
-        ? storeDraft(ctx, row)
-        : { ...strip(row), compileErrors: [] },
-    );
+      return input.publish ? publishRow(tx, ctx, p!, compiled) : p!;
+    });
+    return { ...strip(row), compileErrors: errors };
   },
   // Name and icon apply immediately; files, entry, deps and permissions
   // modify the draft (`files` replaces the whole package).
@@ -473,8 +511,9 @@ export const pagesService = {
       patch.entry !== undefined ||
       patch.deps !== undefined ||
       patch.permissions !== undefined;
+    let compileErrors: CompileError[] | undefined;
     if (draft) {
-      const row = await editDraft(
+      const edited = await editDraft(
         ctx,
         id,
         (p) => ({
@@ -485,7 +524,10 @@ export const pagesService = {
         }),
         { entry: patch.entry },
       );
-      if (!row) return null;
+      if (!edited) return null;
+      compileErrors = edited.compileErrors;
+      if (patch.publish && compileErrors.length)
+        throw packageCompileError(compileErrors);
     }
     const row = await withTenant(ctx, async (tx) => {
       const p = await load(tx, ctx, id);
@@ -503,7 +545,9 @@ export const pagesService = {
       await audit(tx, ctx, "page.update", res(id), { name: patch.name, icon });
       return strip(row!);
     });
-    return row && patch.publish ? pagesService.publish(ctx, id) : row;
+    const out =
+      row && patch.publish ? await pagesService.publish(ctx, id) : row;
+    return out && (compileErrors ? { ...out, compileErrors } : out);
   },
   // Draft file patch, applied in order, all or nothing:
   // write, replace old -> new in a file, rename (the entry point
@@ -544,12 +588,18 @@ export const pagesService = {
     ),
   publish: async (ctx: TenantContext, id: string) => {
     await requireScope(ctx, "write");
+    const before = await withTenant(ctx, (tx) => load(tx, ctx, id));
+    if (!before) return null;
+    if (!before.hasDraft) return strip(before);
+    const compiled = await ensureCompiled(before);
+    requireBundle(compiled);
     return withTenant(ctx, async (tx) => {
       const p = await load(tx, ctx, id);
       if (!p) return null;
       if (!p.hasDraft) return strip(p);
-      await assertCompiles(p);
-      return strip(await publishRow(tx, ctx, p));
+      // Edited meanwhile (rare): compile the new sources.
+      const c = sameSources(p, before) ? compiled : await ensureCompiled(p);
+      return strip(await publishRow(tx, ctx, p, c));
     });
   },
   // Resets the draft to the published version (no effect if never published).
@@ -567,6 +617,7 @@ export const pagesService = {
           bundle: v.bundle,
           bundleMap: v.bundleMap,
           bundleKey: v.bundleKey,
+          bundleErrors: v.bundleErrors,
           deps: v.deps,
           permissions: v.permissions,
           hasDraft: false,
@@ -589,30 +640,34 @@ export const pagesService = {
   // (any draft is discarded).
   restore: async (ctx: TenantContext, id: string, v: number) => {
     await requireScope(ctx, "write");
+    const old = await withTenant(ctx, async (tx) =>
+      (await load(tx, ctx, id)) ? version(tx, id, v) : null,
+    );
+    if (!old) return null;
+    // Old versions keep sources only: compiled here, before the transaction
+    // (versions are immutable, so the output stays valid).
+    const compiled = await ensureCompiled(old);
+    requireBundle(compiled);
     return withTenant(ctx, async (tx) => {
       const p = await load(tx, ctx, id);
-      const old = p && (await version(tx, id, v));
-      if (!p || !old) return null;
-      // Old versions keep sources only: publishRow recompiles them.
-      const row = await publishRow(tx, ctx, {
-        ...p,
-        files: old.files,
-        entry: old.entry,
-        bundle: old.bundle,
-        bundleMap: old.bundleMap,
-        bundleKey: old.bundleKey,
-        deps: old.deps,
-        permissions: old.permissions,
-      });
-      const cur = (await version(tx, id, row.currentVersion!))!;
+      if (!p) return null;
+      const row = await publishRow(
+        tx,
+        ctx,
+        {
+          ...p,
+          files: old.files,
+          entry: old.entry,
+          deps: old.deps,
+          permissions: old.permissions,
+        },
+        compiled,
+      );
       const [out] = await tx
         .update(pages)
         .set({
           files: old.files,
           entry: old.entry,
-          bundle: cur.bundle,
-          bundleMap: cur.bundleMap,
-          bundleKey: cur.bundleKey,
           deps: old.deps,
           permissions: old.permissions,
         })

@@ -288,7 +288,7 @@ test("quota:pages caps first publishes across the organization; unlimited by def
 
 test("stored bundles: compiled on save, read on view, stale key recompiled, old versions sources only", async () => {
   const { getCompilerKey } = await import("../components/compile");
-  const { bigPackage } = await import("../components/bench-fixtures");
+  const { bigPackage } = await import("./pages.fixtures");
   const a = await owner("Stored bundle");
   const created = await pg.create(a, {
     name: "B",
@@ -346,6 +346,52 @@ test("stored bundles: compiled on save, read on view, stale key recompiled, old 
   ]);
   assert.ok(bad!.compileErrors.length);
   assert.equal(((await cols("pages")) as Record<string, string>).bundle, null);
+
+  // The failure is stored (no recompile on view), publish is refused.
+  const failed = (await cols("pages")) as Record<string, unknown>;
+  assert.equal(failed.bundle_key, getCompilerKey());
+  await sql`update pages set bundle_errors = '[{"text":"stored"}]' where id = ${created.id}`;
+  await assert.rejects(pg.bundle(a, created.id, { draft: true }), /stored/);
+  await assert.rejects(
+    pg.publish(a, created.id),
+    /pages.compileFailed|Compilation failed/,
+  );
+  assert.match(
+    (await pg.bundle(a, created.id)).bundle,
+    /one/,
+    "published kept",
+  );
+
+  // update() with a full `files` replacement returns the compile errors.
+  const badFiles = await pg.update(a, created.id, {
+    files: { "index.tsx": "export default () => <p>" },
+  });
+  assert.ok((badFiles as { compileErrors: unknown[] }).compileErrors.length);
+  await assert.rejects(
+    pg.update(a, created.id, {
+      files: { "index.tsx": "export default () => <p>" },
+      publish: true,
+    }),
+    /Compilation failed/,
+  );
+  const fixed = await pg.update(a, created.id, {
+    name: "B2",
+    files: { "index.tsx": code("three") },
+    publish: true,
+  });
+  assert.deepEqual((fixed as { compileErrors: unknown[] }).compileErrors, []);
+  assert.equal(fixed!.name, "B2");
+  assert.match((await pg.bundle(a, created.id)).bundle, /three/);
+
+  // Create with publish refuses a package that does not compile.
+  await assert.rejects(
+    pg.create(a, {
+      name: "X",
+      files: { "index.tsx": "export default (" },
+      publish: true,
+    }),
+    /Compilation failed/,
+  );
 
   // Big package: 30 files, icons, @ui components.
   const big = await pg.create(a, { name: "Big", files: bigPackage(30) });

@@ -48,6 +48,13 @@ export const querySessions = pgTable("query_sessions", {
 // Page = multi-file TSX package. The `files`… columns hold the
 // draft; `currentVersion` points to the published snapshot (null = never published).
 export type PageFiles = Record<string, string>;
+// Stored compile error (same shape as components/compile CompileError).
+export type CompileFailure = {
+  file?: string;
+  line?: number;
+  col?: number;
+  text: string;
+};
 export const pages = pgTable(
   "pages",
   {
@@ -68,6 +75,8 @@ export const pages = pgTable(
     bundle: text("bundle"),
     bundleMap: text("bundle_map"),
     bundleKey: text("bundle_key"),
+    // Compile errors when that compiler failed (bundle null): not retried.
+    bundleErrors: jsonb("bundle_errors").$type<CompileFailure[]>(),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
     // SDK permissions declared by the page.
     permissions: jsonb("permissions")
@@ -137,6 +146,8 @@ export const pageVersions = pgTable(
     bundle: text("bundle"),
     bundleMap: text("bundle_map"),
     bundleKey: text("bundle_key"),
+    // Compile errors when that compiler failed (bundle null): not retried.
+    bundleErrors: jsonb("bundle_errors").$type<CompileFailure[]>(),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
     permissions: jsonb("permissions")
       .$type<Record<string, unknown>>()
