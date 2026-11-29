@@ -119,7 +119,10 @@ test("useAI: no tenant key -> ai.providerKeyMissing, no call", async () => {
   assert.equal(keys.length, n);
 });
 
-test("useAI: rate limit per page then per workspace", async () => {
+test("useAI: rate limit per page then per workspace", async (t) => {
+  // Fixed clock: the window is one minute, crossing it resets the counters.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const ctx = await owner();
   await secretsService.set(ctx, "DEEPSEEK_API_KEY", "cle-tenant");
   const p = page();
