@@ -91,3 +91,31 @@ export default () => <Users data-cache-test="1" />;`,
   assert.notEqual(c, a);
   assert.match(c.bundle!, /data-cache-test/);
 });
+
+test("lucideImports: comments inside the braces", () => {
+  assert.deepEqual(
+    lucideImports(`import {\n  Users, // people\n  Heart,\n} from "lucide-react";`),
+    ["Users", "Heart"],
+  );
+  assert.deepEqual(
+    lucideImports(`import { Users /* x */, Heart } from "lucide-react";`),
+    ["Users", "Heart"],
+  );
+  assert.equal(
+    lucideImports(`import { "a-b" as X } from "lucide-react";`),
+    null,
+  );
+});
+
+test("page package: comments inside lucide-react braces compile", async () => {
+  for (const imp of [
+    'import {\n  Users, // people\n  Heart,\n} from "lucide-react";',
+    'import { Users /* x */, Heart } from "lucide-react";',
+  ]) {
+    const r = await compilePackage({
+      "index.tsx": `${imp}\nexport default () => <><Users/><Heart/></>;`,
+    });
+    assert.deepEqual(r.errors, []);
+    assert.ok(r.bundle);
+  }
+});

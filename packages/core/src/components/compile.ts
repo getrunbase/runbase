@@ -385,13 +385,18 @@ export async function compilePackage(
 // Startup warm-up: spawns the esbuild service and parses the lucide barrel
 // so the first real page view does not pay for it.
 export async function warmCompiler() {
-  await compileUncached(
+  const start = performance.now();
+  const r = await compileUncached(
     {
       "index.tsx":
         'import { Check } from "lucide-react";\nexport default () => <Check />;',
     },
     "index.tsx",
     resolveDirs(),
+  );
+  logger.info(
+    { compileMs: Math.round(performance.now() - start), errors: r.errors.length },
+    "page compiler warmed up",
   );
 }
 

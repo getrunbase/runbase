@@ -55,13 +55,17 @@ export function lucideImports(source: string): string[] | null {
   for (const m of source.matchAll(STATEMENT)) {
     count++;
     if (m[2]) continue; // `import type { ... }`: erased
-    const clause = m[3]!.trim();
+    // Comments inside the braces (`Users, // people`) must not leak into names.
+    const clause = m[3]!.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "").trim();
     const braces = /^\{([^}]*)\}$/.exec(clause);
     if (!braces) return null;
     for (const part of braces[1]!.split(",")) {
       const p = part.trim();
       if (!p || /^type\s/.test(p)) continue;
-      names.add(p.split(/\s+as\s+/)[0]!.trim());
+      const name = p.split(/\s+as\s+/)[0]!.trim();
+      // Anything but a plain identifier (string names, leftovers): barrel.
+      if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
+      names.add(name);
     }
   }
   return count === total ? [...names] : null;

@@ -17,7 +17,10 @@ export async function register() {
     // Page compiler warm-up (esbuild service, lucide table), not awaited.
     void import("@getrunbase/core/components")
       .then((m) => m.warmCompiler())
-      .catch(() => {});
+      .catch(async (err) => {
+        const { logger } = await import("@getrunbase/core/logger");
+        logger.warn({ err }, "page compiler warm-up failed");
+      });
   }
 }
 
