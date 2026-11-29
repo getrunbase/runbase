@@ -22,6 +22,17 @@ test("init then test: the skeleton passes", async () => {
     );
     assert.equal(pkg.name, "@getrunbase-connectors/acme");
     assert.equal(pkg.license, "MIT");
+    assert.ok(pkg.scripts.test);
+    // Same files as connectors/slack.
+    for (const f of [
+      "index.ts",
+      "acme.test.ts",
+      "README.md",
+      "catalog.json",
+      "tsconfig.json",
+      "LICENSE",
+    ])
+      await readFile(join(dir, "acme", f), "utf8");
     assert.equal(
       await main(["node", "test", join(dir, "acme")], io),
       0,
