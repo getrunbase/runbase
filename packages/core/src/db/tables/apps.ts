@@ -62,8 +62,12 @@ export const pages = pgTable(
     icon: text("icon").notNull().default("layout-dashboard"),
     files: jsonb("files").$type<PageFiles>().notNull(),
     entry: text("entry").notNull().default("index.tsx"),
-    // Compiled output of the draft (13.2), null until compiled.
+    // Compiled output of the draft (13.2), null until compiled. `bundleMap`:
+    // v3 sourcemap without sourcesContent; `bundleKey`: compiler that produced
+    // them (getCompilerKey), another key = stale.
     bundle: text("bundle"),
+    bundleMap: text("bundle_map"),
+    bundleKey: text("bundle_key"),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
     // SDK permissions declared by the page.
     permissions: jsonb("permissions")
@@ -129,7 +133,10 @@ export const pageVersions = pgTable(
     version: integer("version").notNull(),
     files: jsonb("files").$type<PageFiles>().notNull(),
     entry: text("entry").notNull(),
+    // Kept for the current published version only (older ones: sources only).
     bundle: text("bundle"),
+    bundleMap: text("bundle_map"),
+    bundleKey: text("bundle_key"),
     deps: jsonb("deps").$type<Record<string, string>>().notNull().default({}),
     permissions: jsonb("permissions")
       .$type<Record<string, unknown>>()

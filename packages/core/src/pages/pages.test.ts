@@ -285,3 +285,89 @@ test("quota:pages caps first publishes across the organization; unlimited by def
     invalidateEntitlements();
   }
 });
+
+test("stored bundles: compiled on save, read on view, stale key recompiled, old versions sources only", async () => {
+  const { getCompilerKey } = await import("../components/compile");
+  const { bigPackage } = await import("../components/bench-fixtures");
+  const a = await owner("Stored bundle");
+  const created = await pg.create(a, {
+    name: "B",
+    files: { "index.tsx": code("one") },
+  });
+  assert.equal("bundle" in created, false, "bundle never returned");
+  assert.deepEqual(created.compileErrors, []);
+  const cols = async (table: string) =>
+    table === "pages"
+      ? (
+          await sql`select bundle, bundle_map, bundle_key from pages where id = ${created.id}`
+        )[0]!
+      : await sql`select version, bundle, bundle_map, bundle_key from page_versions where page_id = ${created.id} order by version`;
+  const draft = (await cols("pages")) as Record<string, string>;
+  assert.match(draft.bundle!, /one/);
+  assert.equal(draft.bundle_key, getCompilerKey());
+  assert.equal(JSON.parse(draft.bundle_map!).sourcesContent, undefined);
+
+  // Publish shares the draft bundle; viewing reads it without compiling.
+  await pg.publish(a, created.id);
+  const view = await pg.bundle(a, created.id);
+  assert.match(view.bundle, /one/);
+
+  // Stale compiler key: recompiled on view and persisted.
+  await sql`update page_versions set bundle = 'stale', bundle_key = 'old' where page_id = ${created.id}`;
+  assert.match((await pg.bundle(a, created.id)).bundle, /one/);
+  const [v1] = (await cols("versions")) as Record<string, string>[];
+  assert.equal(v1!.bundle_key, getCompilerKey());
+
+  // New version: the old one keeps its sources only.
+  const up = await pg.update(a, created.id, {
+    files: { "index.tsx": code("two") },
+    publish: true,
+  });
+  assert.equal("bundle" in up!, false);
+  const vs = (await cols("versions")) as Record<string, string | null>[];
+  assert.equal(vs[0]!.bundle, null);
+  assert.equal(vs[0]!.bundle_map, null);
+  assert.match(vs[1]!.bundle!, /two/);
+  assert.match((await pg.bundle(a, created.id)).bundle, /two/);
+
+  // Restore recompiles the old version's sources.
+  await pg.restore(a, created.id, 1);
+  assert.match((await pg.bundle(a, created.id)).bundle, /one/);
+  assert.match((await pg.bundle(a, created.id, { draft: true })).bundle, /one/);
+
+  // Legacy page (null bundle): compiled once on first view, then persisted.
+  await sql`update pages set bundle = null, bundle_map = null, bundle_key = null where id = ${created.id}`;
+  await pg.bundle(a, created.id, { draft: true });
+  assert.ok(((await cols("pages")) as Record<string, string>).bundle);
+
+  // Compile errors are returned on save, the draft is kept without bundle.
+  const bad = await pg.patchFiles(a, created.id, [
+    { op: "write", path: "index.tsx", source: "export default (" },
+  ]);
+  assert.ok(bad!.compileErrors.length);
+  assert.equal(((await cols("pages")) as Record<string, string>).bundle, null);
+
+  // Big package: 30 files, icons, @ui components.
+  const big = await pg.create(a, { name: "Big", files: bigPackage(30) });
+  assert.deepEqual(big.compileErrors, []);
+  const out = await pg.bundle(a, big.id, { draft: true });
+  assert.ok(out.bundle.length > 10_000);
+  assert.equal(out.sources.length, 30);
+});
+
+test("reportError: location resolved from the stored sourcemap", async () => {
+  const a = await owner("Locate");
+  const p = await pg.create(a, {
+    name: "L",
+    files: { "index.tsx": `export default () => { throw new Error("x"); };` },
+    publish: true,
+  });
+  const { bundle } = await pg.bundle(a, p.id);
+  const line = bundle.split("\n").findIndex((l) => l.includes("Error("));
+  const col = bundle.split("\n")[line]!.indexOf("Error(");
+  const err = await pg.reportError(a, p.id, {
+    message: "x",
+    stack: `Error: x\n    at runbase-page.js:${line + 1}:${col}`,
+  });
+  assert.match(err!.location ?? "", /^index\.tsx:1:/);
+});

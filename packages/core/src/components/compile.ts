@@ -11,9 +11,14 @@
 // from the `files` map (no FS), per-package caps and external sourcemap
 // to map compile and runtime errors back to file:line:column.
 import { createHash } from "node:crypto";
-import { SourceMap } from "node:module";
+import { createRequire, SourceMap } from "node:module";
 import { posix } from "node:path";
-import { build, type Message, type Plugin } from "esbuild";
+import {
+  build,
+  version as esbuildVersion,
+  type Message,
+  type Plugin,
+} from "esbuild";
 import { appError } from "../errors/app-error";
 import { logger } from "../logger";
 import { lucideImports, lucideShim, lucideTable } from "./lucide";
@@ -21,6 +26,9 @@ import { lucideImports, lucideShim, lucideTable } from "./lucide";
 export const MAX_SOURCE = 100_000;
 export const MAX_BUNDLE = 300_000;
 const TIMEOUT_MS = 5_000;
+// Save-time compile (page.update/publish, first view of a legacy page): off
+// the request path of a viewer, so a slower host gets more room.
+export const STORE_TIMEOUT_MS = 20_000;
 // Per-package caps.
 export const MAX_PACKAGE_SOURCE = 500_000;
 export const MAX_PACKAGE_FILES = 100;
@@ -59,6 +67,27 @@ const PERMIS =
 const HERE = import.meta.dirname as string | undefined;
 export const resolveDirs = () =>
   [HERE, process.cwd()].filter((d): d is string => !!d);
+
+// Bump when compile options or the vendor contract change: stored page
+// bundles compiled with another key are recompiled on the next view.
+const COMPILER_REV = 1;
+function lucideVersion() {
+  for (const d of resolveDirs())
+    try {
+      return (
+        createRequire(`${d}/`)("lucide-react/package.json") as {
+          version: string;
+        }
+      ).version;
+    } catch {
+      // next folder
+    }
+  return "?";
+}
+let compilerKey: string | undefined;
+// Identifies the compiler output format (esbuild, lucide-react, options).
+export const getCompilerKey = () =>
+  (compilerKey ??= `${COMPILER_REV}:esbuild@${esbuildVersion}:lucide@${lucideVersion()}`);
 
 type Chain = { chain: string[] };
 
@@ -349,11 +378,12 @@ export function packageKey(
 export const clearPackageCache = () => cache.clear();
 
 // Compiles a package (path -> source map) from `entry`. `map` = v3 sourcemap
-// of the bundle (sources = package paths), see originalPosition.
+// of the bundle (sources = package paths, no sourcesContent: the sources are
+// already stored), see originalPosition.
 export async function compilePackage(
   files: Record<string, string>,
   entry = "index.tsx",
-  opts: { dirs?: string[] } = {},
+  opts: { dirs?: string[]; timeoutMs?: number } = {},
 ): Promise<PackageResult> {
   const dirs = opts.dirs ?? resolveDirs();
   const key = packageKey(files, entry, dirs);
@@ -364,7 +394,7 @@ export async function compilePackage(
     return hit;
   }
   const start = performance.now();
-  const r = await compileUncached(files, entry, dirs);
+  const r = await compileUncached(files, entry, dirs, opts.timeoutMs ?? TIMEOUT_MS);
   const ms = Math.round(performance.now() - start);
   logger.info(
     {
@@ -393,6 +423,7 @@ export async function warmCompiler() {
     },
     "index.tsx",
     resolveDirs(),
+    TIMEOUT_MS,
   );
   logger.info(
     { compileMs: Math.round(performance.now() - start), errors: r.errors.length },
@@ -404,6 +435,7 @@ async function compileUncached(
   files: Record<string, string>,
   entry: string,
   dirs: string[],
+  timeoutMs: number,
 ): Promise<PackageResult> {
   const paths = Object.keys(files);
   if (paths.length > MAX_PACKAGE_FILES)
@@ -422,6 +454,7 @@ async function compileUncached(
         entryPoints: [entry],
         outfile: "bundle.js",
         sourcemap: "external",
+        sourcesContent: false,
         bundle: true,
         write: false,
         format: "iife",
@@ -444,10 +477,10 @@ async function compileUncached(
               appError(
                 "pages.compileTimeout",
                 "compilation too long (max {max} ms)",
-                { max: TIMEOUT_MS },
+                { max: timeoutMs },
               ),
             ),
-          TIMEOUT_MS,
+          timeoutMs,
         );
       }),
     ]);
