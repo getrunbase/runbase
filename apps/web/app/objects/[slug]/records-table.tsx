@@ -1,7 +1,7 @@
 "use client";
 
 import { useErrorText } from "@/lib/error-text";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   flexRender,
@@ -109,7 +109,9 @@ export function RecordsTable({
     setQuota(q);
   };
   const [reload, setReload] = useState(0);
-  const [pending, startTransition] = useTransition();
+  // Plain state, not useTransition: an async transition holds every router
+  // navigation started meanwhile (router.replace after a create) until it ends.
+  const [pending, setPending] = useState(true);
 
   const filter = useMemo(() => {
     const own = pillsToFilter(fields, pills);
@@ -160,7 +162,8 @@ export function RecordsTable({
 
   useEffect(() => {
     let live = true;
-    startTransition(async () => {
+    setPending(true);
+    (async () => {
       const res = await searchRecords(objectId, {
         filter,
         sort: sorting.map((s) => ({
@@ -177,7 +180,8 @@ export function RecordsTable({
       setRows(res.data?.rows ?? []);
       setHasMore(res.data?.hasMore ?? false);
       setSelection({});
-    });
+      setPending(false);
+    })();
     return () => {
       live = false;
     };
