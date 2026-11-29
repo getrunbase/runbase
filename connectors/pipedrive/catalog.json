@@ -1,0 +1,12 @@
+{
+  "slug": "pipedrive",
+  "displayName": "Pipedrive",
+  "icon": "briefcase",
+  "description": "Upsert persons, create deals and search persons, organizations or deals in Pipedrive.",
+  "categories": [
+    "crm",
+    "sales"
+  ],
+  "docsUrl": "https://developers.pipedrive.com/docs/api/v2",
+  "credentialType": "apiKey"
+}

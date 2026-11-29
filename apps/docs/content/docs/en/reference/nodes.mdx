@@ -1639,6 +1639,216 @@ Branches: `ok`.
 }
 ```
 
+### node.pipedrive.create_deal
+
+**Create a deal**. Creates a deal in Pipedrive with optional value, currency, person, organization and stage.
+
+Branches: `ok`.
+
+#### Input
+
+| Name                | Type    | Required | Description                                        |
+| ------------------- | ------- | -------- | -------------------------------------------------- |
+| `title`             | string  | yes      | Title of the deal                                  |
+| `value`             | number  | no       | Monetary value of the deal                         |
+| `currency`          | string  | no       | Three-letter ISO currency code, e.g. EUR or USD    |
+| `personId`          | integer | no       | Pipedrive person ID to link                        |
+| `organizationId`    | integer | no       | Pipedrive organization ID to link                  |
+| `stageId`           | integer | no       | Pipedrive stage ID                                 |
+| `pipelineId`        | integer | no       | Pipedrive pipeline ID                              |
+| `ownerId`           | integer | no       | Pipedrive user ID who owns the deal                |
+| `status`            | string  | no       | Initial deal status One of: `open`, `won`, `lost`. |
+| `expectedCloseDate` | string  | no       | Expected close date (YYYY-MM-DD)                   |
+
+#### Output
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "number"
+    },
+    "title": {
+      "type": "string"
+    },
+    "value": {
+      "type": ["number", "null"]
+    },
+    "currency": {
+      "type": ["string", "null"]
+    },
+    "status": {
+      "type": "string"
+    },
+    "personId": {
+      "type": ["number", "null"]
+    },
+    "organizationId": {
+      "type": ["number", "null"]
+    },
+    "stageId": {
+      "type": ["number", "null"]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "value",
+    "currency",
+    "status",
+    "personId",
+    "organizationId",
+    "stageId"
+  ],
+  "additionalProperties": false
+}
+```
+
+### node.pipedrive.search
+
+**Search Pipedrive**. Searches Pipedrive persons, organizations or deals by term, with optional type filtering and cursor pagination.
+
+Branches: `ok`.
+
+#### Input
+
+| Name         | Type    | Required | Description                                                   |
+| ------------ | ------- | -------- | ------------------------------------------------------------- |
+| `term`       | string  | yes      | Search term (at least 2 characters unless exactMatch is true) |
+| `itemTypes`  | array   | no       | Entity types to search                                        |
+| `exactMatch` | boolean | no       | Match only exact values (case-insensitive)                    |
+| `limit`      | integer | no       | Maximum number of results to return (1 to 100)                |
+| `cursor`     | string  | no       | Pagination cursor returned by a previous search               |
+
+#### Output
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": ["string", "null"]
+          },
+          "phone": {
+            "type": ["string", "null"]
+          },
+          "value": {
+            "type": ["number", "null"]
+          },
+          "currency": {
+            "type": ["string", "null"]
+          },
+          "status": {
+            "type": ["string", "null"]
+          },
+          "organizationId": {
+            "type": ["number", "null"]
+          },
+          "organizationName": {
+            "type": ["string", "null"]
+          },
+          "personId": {
+            "type": ["number", "null"]
+          },
+          "personName": {
+            "type": ["string", "null"]
+          },
+          "score": {
+            "type": ["number", "null"]
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "email",
+          "phone",
+          "value",
+          "currency",
+          "status",
+          "organizationId",
+          "organizationName",
+          "personId",
+          "personName",
+          "score"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "nextCursor": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": ["items", "nextCursor"],
+  "additionalProperties": false
+}
+```
+
+### node.pipedrive.upsert_person
+
+**Upsert a person**. Finds a Pipedrive person by email, then updates the existing person or creates a new one.
+
+Branches: `ok`.
+
+#### Input
+
+| Name             | Type    | Required | Description                                                                     |
+| ---------------- | ------- | -------- | ------------------------------------------------------------------------------- |
+| `email`          | string  | yes      | Email address used to match an existing person                                  |
+| `name`           | string  | yes      | Full name of the person                                                         |
+| `phone`          | string  | no       | Primary phone number                                                            |
+| `organizationId` | integer | no       | Pipedrive organization ID to link                                               |
+| `ownerId`        | integer | no       | Pipedrive user ID who owns the person                                           |
+| `visibleTo`      | integer | no       | Visibility level (1 owner, 3 entire company, 5 owner and followers, 7 everyone) |
+
+#### Output
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "number"
+    },
+    "name": {
+      "type": "string"
+    },
+    "email": {
+      "type": ["string", "null"]
+    },
+    "phone": {
+      "type": ["string", "null"]
+    },
+    "organizationId": {
+      "type": ["number", "null"]
+    },
+    "created": {
+      "type": "boolean"
+    }
+  },
+  "required": ["id", "name", "email", "phone", "organizationId", "created"],
+  "additionalProperties": false
+}
+```
+
 ### node.slack.send
 
 **Send a Slack message**. Sends a message to the Slack channel of an Incoming Webhook. The webhook URL can be typed or picked from the workspace secrets.
