@@ -145,6 +145,15 @@ export function hashSources(p: Sources) {
     .update(JSON.stringify([p.entry, files]))
     .digest("hex");
 }
+// Identifies the bundle a page serves (version or draft, sources, compiler):
+// the immutable URL segment of /p/<id>/bundle/<tag>. Cheap: no compile.
+export function bundleTag(p: Sources & { version: number | null; sourcesHash?: string | null }) {
+  const h = createHash("sha1")
+    .update(`${getCompilerKey()}:${sourcesHashOf(p)}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `${p.version ? `v${p.version}` : "d"}-${h}`;
+}
 // Stored hash, or computed for rows from before it existed.
 const sourcesHashOf = (p: Sources & { sourcesHash?: string | null }) =>
   p.sourcesHash ?? hashSources(p);
@@ -542,6 +551,7 @@ export const pagesService = {
       return {
         ...rest,
         version: v.version,
+        sourcesHash: v.sourcesHash,
         files: v.files,
         entry: v.entry,
         deps: v.deps,

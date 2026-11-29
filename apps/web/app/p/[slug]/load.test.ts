@@ -11,7 +11,9 @@ const is404 = (e: unknown) =>
 test("missing page: 404", async () => {
   await assert.rejects(pageOr404(Promise.resolve(null)), is404);
   await assert.rejects(
-    pageOr404(Promise.reject(notFoundError("pages.notFound", "Page not found"))),
+    pageOr404(
+      Promise.reject(notFoundError("pages.notFound", "Page not found")),
+    ),
     is404,
   );
 });

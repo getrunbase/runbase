@@ -7,7 +7,7 @@ import type { TenantContext } from "../tenant";
 import { AppError } from "../errors/app-error";
 import { invalidateEntitlements } from "../entitlements";
 import { registerExtensions, resetExtensions } from "../extensions";
-import { hashSources, pagesService as pg } from "./index";
+import { bundleTag, hashSources, pagesService as pg } from "./index";
 
 const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
 after(() => setImmediate(() => process.exit(0)));
@@ -472,4 +472,24 @@ test("reportError: location resolved from the stored sourcemap", async () => {
     stack: `Error: x\n    at runbase-page.js:${line + 1}:${col}`,
   });
   assert.match(err!.location ?? "", /^index\.tsx:1:/);
+});
+
+test("bundleTag: changes with version, draft and sources, not with reads", async () => {
+  const a = await owner("Tags");
+  const p = await pg.create(a, {
+    name: "T",
+    files: { "index.tsx": code("one") },
+    publish: true,
+  });
+  const v1 = bundleTag((await pg.get(a, p.id))!);
+  assert.match(v1, /^v1-[0-9a-f]{16}$/);
+  assert.equal(bundleTag((await pg.get(a, p.id))!), v1, "stable");
+  await pg.update(a, p.id, { files: { "index.tsx": code("two") } });
+  const d = bundleTag((await pg.get(a, p.id, { draft: true }))!);
+  assert.match(d, /^d-/);
+  assert.equal(bundleTag((await pg.get(a, p.id))!), v1, "draft leaves v1");
+  await pg.publish(a, p.id);
+  const v2 = bundleTag((await pg.get(a, p.id))!);
+  assert.match(v2, /^v2-/);
+  assert.equal(v2.slice(3), d.slice(2), "published draft keeps its hash");
 });
