@@ -61,6 +61,7 @@ export default async function PageView({
       <LivePage
         id={page.id}
         draft={draft}
+        shot={!!shot}
         src={src}
         objects={readableObjects(page.permissions)}
       />

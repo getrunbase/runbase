@@ -1,2 +1,0 @@
-# Fake Apify token of the connector tests, not a real secret.
-446d5a51eb16667ebdc0cc3a46f09c8c598aa217:connectors/apify/apify.test.ts:generic-api-key:30
