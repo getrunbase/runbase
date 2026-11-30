@@ -564,6 +564,7 @@
     "optionsLoading": "Chargement…",
     "optionsPlaceholder": "Choisir…",
     "optionsEmpty": "Aucun choix disponible",
+    "optionsSearch": "Rechercher…",
     "optionsNeedAccount": "Choisissez un compte ci-dessus pour charger les choix",
     "schemaLoading": "Chargement des champs…",
     "schemaRawJson": "Modifier en JSON",

@@ -15,7 +15,7 @@ Apify hosts thousands of ready-made scrapers, called actors. Runbase can start a
 
 Apify is an action in Runbase. The workflow starts from a schedule, a new record, a webhook or a manual run.
 
-**Run an Apify actor** (`apify.run_actor`). Starts an actor with a JSON input. Pick the actor from your Apify account, or type a few words in the search field to browse the Apify Store. The step waits for the run to finish, up to 60 seconds (`waitForFinishSecs`, 0 to 60), and returns `runId`, `status`, `defaultDatasetId`, `startedAt` and `finishedAt`. `memoryMbytes` and `timeoutSecs` are passed to Apify as is.
+**Run an Apify actor** (`apify.run_actor`). Starts an actor with a JSON input. Search the actor in the picker: it lists your own actors and, as soon as you type, the matching actors of the Apify Store. The step waits for the run to finish, up to 60 seconds (`waitForFinishSecs`, 0 to 60), and returns `runId`, `status`, `defaultDatasetId`, `startedAt` and `finishedAt`. `memoryMbytes` and `timeoutSecs` are passed to Apify as is.
 
 **Get Apify dataset items** (`apify.get_dataset_items`). Reads the results of a run from its dataset: `datasetId`, `limit` (100 by default, 1000 max), `offset` and an optional list of `fields`. Returns `items`, `count` and `offset`.
 

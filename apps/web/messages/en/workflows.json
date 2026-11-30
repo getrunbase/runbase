@@ -564,6 +564,7 @@
     "optionsLoading": "Loading…",
     "optionsPlaceholder": "Choose…",
     "optionsEmpty": "Nothing to choose from",
+    "optionsSearch": "Search…",
     "optionsNeedAccount": "Choose an account above to load the options",
     "schemaLoading": "Loading the fields…",
     "schemaRawJson": "Edit as JSON",

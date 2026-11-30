@@ -1,7 +1,11 @@
 // Apify connector: run an actor and read the items of a dataset through the
 // Apify REST API v2.
 import { z } from "zod";
-import { defineNode, type NodeContext } from "@getrunbase/node-sdk";
+import {
+  defineNode,
+  OPTIONS_QUERY,
+  type NodeContext,
+} from "@getrunbase/node-sdk";
 
 const BASE = "https://api.apify.com/v2";
 const apifyAuth = {
@@ -86,17 +90,32 @@ const actorOption = (a: ActorItem) => ({
   label: `${a.title || a.name} (${a.username}/${a.name})`,
 });
 
-// Empty search: the account's actors (created or used). Otherwise: the Apify Store.
+type Actors = { data?: { items?: ActorItem[] } };
+const valid = (a: ActorItem) => !!(a.username && a.name);
+
+// Actor picker. Nothing typed: the account's actors (created or used).
+// Typed text: the account's actors matching it first, then the Apify Store.
 const actorOptions = async (i: Record<string, unknown>, ctx: NodeContext) => {
-  const search = typeof i.search === "string" ? i.search.trim() : "";
-  if (search.includes("{{")) return [];
-  const path = search
-    ? `/store?search=${enc(search)}&limit=20`
-    : "/acts?limit=100&desc=1";
-  const r = await api<{ data?: { items?: ActorItem[] } }>(ctx, "GET", path);
-  return (r?.data?.items ?? [])
-    .filter((a) => a.username && a.name)
-    .map(actorOption);
+  const q = typeof i[OPTIONS_QUERY] === "string" ? i[OPTIONS_QUERY].trim() : "";
+  const mine = api<Actors>(ctx, "GET", "/acts?limit=100&desc=1");
+  if (!q)
+    return ((await mine)?.data?.items ?? []).filter(valid).map(actorOption);
+  const words = q.toLowerCase().split(/\s+/);
+  const [own, store] = await Promise.all([
+    mine,
+    api<Actors>(ctx, "GET", `/store?search=${enc(q)}&limit=20`),
+  ]);
+  const matching = (own?.data?.items ?? []).filter(
+    (a) =>
+      valid(a) &&
+      words.every((w) =>
+        `${a.title ?? ""} ${a.username}/${a.name}`.toLowerCase().includes(w),
+      ),
+  );
+  const seen = new Set<string>();
+  return [...matching, ...(store?.data?.items ?? []).filter(valid)]
+    .map(actorOption)
+    .filter((o) => !seen.has(o.value) && !!seen.add(o.value));
 };
 
 // Input schema of the picked actor, read live from its default build so the
@@ -133,10 +152,6 @@ export const runActor = defineNode({
   schemas: { input: actorInputSchema },
   inputs: z.object({
     actorId,
-    search: z
-      .string()
-      .optional()
-      .describe("Search the Apify Store in the actor picker (not sent)"),
     input: z.record(z.string(), z.unknown()).default({}),
     waitForFinishSecs: z.number().int().min(0).max(60).default(60),
     memoryMbytes: z.number().int().positive().optional(),

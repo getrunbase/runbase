@@ -54,6 +54,9 @@ export const CONNECTION_INPUT = "connection";
 // (never the value). The core decrypts that one secret and passes it as
 // `ctx.apiKey`.
 export const API_KEY_INPUT = "apiKey";
+// Text typed in a dynamic dropdown, passed to its options loader in `input`
+// (absent when nothing is typed). Lets a loader search a large catalog.
+export const OPTIONS_QUERY = "__query";
 
 // Reserved secret carrying the resolved API key into the sandbox.
 export const API_KEY_SECRET = "__RUNBASE_API_KEY";

@@ -33,10 +33,6 @@
                 "minLength": 1,
                 "description": "Actor id, \"username~name\" or \"username/name\""
               },
-              "search": {
-                "description": "Search the Apify Store in the actor picker (not sent)",
-                "type": "string"
-              },
               "input": {
                 "default": {},
                 "type": "object",

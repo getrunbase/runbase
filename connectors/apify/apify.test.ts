@@ -1,6 +1,7 @@
 // Apify connector against a simulated fetch (no network call).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { OPTIONS_QUERY } from "@getrunbase/node-sdk";
 import { getDatasetItems, normaliseActorId, runActor } from "./index";
 
 type Call = {
@@ -140,32 +141,39 @@ test("options: empty search lists the account's actors", async () => {
   assert.equal(calls[0]!.url, "https://api.apify.com/v2/acts?limit=100&desc=1");
 });
 
-test("options: a search queries the Apify Store", async () => {
-  const { calls, fetch } = mock(200, {
-    data: {
-      items: [
-        {
-          username: "compass",
-          name: "crawler-google-places",
-          title: "Google Maps Scraper",
-        },
-      ],
-    },
-  });
+test("options: typed text returns matching own actors first, then the Store", async () => {
+  const urls: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const url = String(input);
+    urls.push(url);
+    const items = url.includes("/store")
+      ? [
+          {
+            username: "compass",
+            name: "crawler-google-places",
+            title: "Google Maps Scraper",
+          },
+          { username: "me", name: "maps", title: "My Google Maps" },
+        ]
+      : [
+          { username: "me", name: "maps", title: "My Google Maps" },
+          { username: "me", name: "other", title: "Other" },
+        ];
+    return new Response(JSON.stringify({ data: { items } }), { status: 200 });
+  };
   const opts = await runActor.loadOptions(
     "actorId",
-    { search: "google maps" },
+    { [OPTIONS_QUERY]: "google maps" },
     { fetch, apiKey: TOKEN },
   );
-  assert.deepEqual(opts, [
-    {
-      value: "compass~crawler-google-places",
-      label: "Google Maps Scraper (compass/crawler-google-places)",
-    },
-  ]);
-  assert.equal(
-    calls[0]!.url,
-    "https://api.apify.com/v2/store?search=google%20maps&limit=20",
+  assert.deepEqual(
+    opts.map((o) => o.value),
+    ["me~maps", "compass~crawler-google-places"],
+  );
+  assert.ok(
+    urls.includes(
+      "https://api.apify.com/v2/store?search=google%20maps&limit=20",
+    ),
   );
 });
 
