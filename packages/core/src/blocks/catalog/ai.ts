@@ -348,11 +348,12 @@ export const aiRun = defineBlock({
   outputSchema: z.object({ result: z.unknown() }),
   branches: ["ok"],
   run: async (input, ctx) => {
-    // A visitor must not steer an agent that reads or writes records.
-    if (untrustedRun(ctx) && input.objects.length)
+    // A visitor must not steer an agent that reads or writes records: no
+    // tools in an untrusted run, nor on records or context written by one.
+    if (input.objects.length && untrustedStep(ctx, input.context))
       throw appError(
         "ai.untrustedTools",
-        "ai.run cannot use tools (objects) in a run started from a public page: its input is untrusted. Remove `objects`, or use ai.extract or ai.decide.",
+        "ai.run cannot use tools (objects) on input from a public page (a visitor call or a record written by a visitor): it is untrusted. Remove `objects`, or use ai.extract or ai.decide.",
       );
     const { services } = ctx;
     const usage = { input: 0, output: 0 };

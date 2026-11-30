@@ -61,6 +61,16 @@ test("ai.run refuses tools in an untrusted run", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("ai.run refuses tools on a record written by a visitor", async () => {
+  calls.length = 0;
+  const record = { id: "1", data: { note: "hi" }, created_by: "visitor:p1" };
+  await assert.rejects(
+    run("ai.run", { prompt: "go", objects: ["leads"] }, ctx({ scope: { record } })),
+    (e: { code?: string }) => e.code === "ai.untrustedTools",
+  );
+  assert.equal(calls.length, 0);
+});
+
 test("ai.run without tools wraps the untrusted context", async () => {
   calls.length = 0;
   reply = [{ type: "text", text: "ok" }];

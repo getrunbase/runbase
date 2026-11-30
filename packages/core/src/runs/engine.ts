@@ -266,7 +266,15 @@ async function runStep(job: Job<StepJob>) {
               (run.input as { untrusted?: boolean } | null)?.untrusted ===
               true,
           },
-          engine: blockEngine(ctx, startSubWorkflow(ctx)),
+          // A sub-workflow of an untrusted run stays untrusted (#203).
+          engine: blockEngine(
+            ctx,
+            startSubWorkflow(
+              (run.input as { untrusted?: boolean } | null)?.untrusted === true
+                ? { ...ctx, untrusted: true }
+                : ctx,
+            ),
+          ),
         }),
       ),
       signal,

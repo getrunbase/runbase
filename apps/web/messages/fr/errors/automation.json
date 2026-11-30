@@ -73,7 +73,7 @@
   "ai.objectNotAllowed": "Objet non autorisé",
   "ai.unknownBranch": "Branche absente de la liste : {branch}",
   "ai.unknownTool": "Outil inconnu : {name}",
-  "ai.untrustedTools": "ai.run ne peut pas utiliser d'outils (objects) dans un run lancé depuis une page publique : son entrée n'est pas fiable. Retirez `objects`, ou utilisez ai.extract ou ai.decide.",
+  "ai.untrustedTools": "ai.run ne peut pas utiliser d'outils (objects) sur des données issues d'une page publique (appel d'un visiteur ou enregistrement écrit par un visiteur) : elles ne sont pas fiables. Retirez `objects`, ou utilisez ai.extract ou ai.decide.",
   "blocks.domainNotAllowed": "Domaine non autorisé : {host}",
   "blocks.invalidDate": "Date invalide : {value}",
   "blocks.invalidSlackUrl": "URL de webhook Slack invalide",
