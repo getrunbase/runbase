@@ -53,7 +53,8 @@ export const roleScope = {
 export async function requireScope(ctx: TenantContext, needed: Scope) {
   const actor = ctx.actor;
   let scopes: Scope[];
-  if ("apiKeyId" in actor) scopes = actor.scopes;
+  // Visitor (#203): fixed scopes, membership never read.
+  if ("apiKeyId" in actor || "visitor" in actor) scopes = actor.scopes;
   else {
     const [m] = await withTenant(ctx, (tx) =>
       tx

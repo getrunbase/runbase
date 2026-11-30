@@ -44,7 +44,7 @@ test("CodeFrame: sandbox iframe mounted with the compiled bundle", async () => {
   const iframe = el.querySelector("iframe")!;
   assert.ok(iframe, "iframe montée");
   assert.equal(iframe.getAttribute("src"), "/c/runtime");
-  assert.equal(iframe.getAttribute("sandbox"), "allow-scripts");
+  assert.equal(iframe.getAttribute("sandbox"), "allow-scripts allow-forms");
 
   const sent: Record<string, unknown>[] = [];
   // happy-dom does not load iframes: fake window that captures the

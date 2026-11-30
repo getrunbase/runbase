@@ -66,7 +66,14 @@ export type BlockContext = {
   // available in its steps.
   scope?: Record<string, unknown>;
   // Current step in the run (workflow.run: parent to resume).
-  run?: { runId: string; path: string; n: number; stepId?: string };
+  // `untrusted`: the run was started by a public page visitor (#203).
+  run?: {
+    runId: string;
+    path: string;
+    n: number;
+    stepId?: string;
+    untrusted?: boolean;
+  };
   // Persisted step progress (loop): read back on retry.
   checkpoint?: {
     load: () => Promise<unknown>;

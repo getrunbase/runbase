@@ -14,6 +14,7 @@ import { Boundary } from "./boundary";
 import { describeConsoleArgs, describeError } from "./describe-error";
 import { format, setFormatLocale } from "./format";
 import { lazyChunks, modules } from "./modules";
+import { callArgs, guardSdk } from "./public-mode";
 import {
   createStore,
   keyOf,
@@ -281,37 +282,44 @@ function openUrl(url: string) {
   post({ type: "openUrl", url: String(url) });
 }
 
-const sdk = {
-  useQuery,
-  useInfiniteQuery,
-  useAggregate,
-  useUpload,
-  useRun,
-  useAI,
-  useRecord: (id: string | null | undefined, opts?: { include?: string[] }) =>
-    useEntry(
-      "record",
-      id ? { id, ...(opts?.include && { include: opts.include }) } : null,
-    ),
-  useTimeline: (recordId: string | null | undefined) => {
-    const s = useEntry("timeline", recordId ? { recordId } : null);
-    return { ...s, data: (s.data as unknown[] | undefined) ?? [] };
+// Public page (init `public: true`): data hooks refused, only `call`.
+let publicMode = false;
+const sdk = guardSdk(
+  {
+    call: async (name: unknown, input: unknown) =>
+      call("fn", callArgs(name, input)),
+    useQuery,
+    useInfiniteQuery,
+    useAggregate,
+    useUpload,
+    useRun,
+    useAI,
+    useRecord: (id: string | null | undefined, opts?: { include?: string[] }) =>
+      useEntry(
+        "record",
+        id ? { id, ...(opts?.include && { include: opts.include }) } : null,
+      ),
+    useTimeline: (recordId: string | null | undefined) => {
+      const s = useEntry("timeline", recordId ? { recordId } : null);
+      return { ...s, data: (s.data as unknown[] | undefined) ?? [] };
+    },
+    useObject: (id: string | null | undefined) =>
+      useEntry("object", id ? { id } : null),
+    useUser: () => useEntry("user", {}).data ?? null,
+    useMutation,
+    useParam,
+    useNow,
+    now: () => new Date(),
+    format,
+    toast,
+    navigate: (to: { page: string; recordId?: string }) =>
+      post({ type: "navigate", page: to.page, recordId: to.recordId }),
+    openUrl,
+    startWorkflow: (id: string, opts?: { recordId?: string }) =>
+      call("workflow", { id, ...opts }),
   },
-  useObject: (id: string | null | undefined) =>
-    useEntry("object", id ? { id } : null),
-  useUser: () => useEntry("user", {}).data ?? null,
-  useMutation,
-  useParam,
-  useNow,
-  now: () => new Date(),
-  format,
-  toast,
-  navigate: (to: { page: string; recordId?: string }) =>
-    post({ type: "navigate", page: to.page, recordId: to.recordId }),
-  openUrl,
-  startWorkflow: (id: string, opts?: { recordId?: string }) =>
-    call("workflow", { id, ...opts }),
-} as unknown as RunbaseSdk;
+  () => publicMode,
+) as unknown as RunbaseSdk;
 (globalThis as Msg).__vendor = { ...modules, "@getrunbase/sdk": sdk };
 
 let root: Root | undefined;
@@ -346,6 +354,7 @@ addEventListener("message", (e) => {
     style.textContent = String(m.css ?? "");
     document.head.append(style);
     if (m.params && typeof m.params === "object") params = m.params as Msg;
+    publicMode = m.public === true;
     setFormatLocale(m.locale);
     setInterval(() => {
       if (idleSent || pending.size || Date.now() - lastActive < 300) return;
@@ -417,6 +426,10 @@ addEventListener("click", (e) => {
   e.preventDefault();
   openUrl(a.href);
 });
+// Forms never submit natively (that would navigate the frame away): the
+// page handles them in onSubmit. Capture phase on window runs before React's
+// root listener, and preventDefault does not stop it.
+addEventListener("submit", (e) => e.preventDefault(), true);
 addEventListener("error", (e) => {
   const d = describeError(e.error ?? e.message);
   post({ type: "error", message: d.message, stack: d.stack });

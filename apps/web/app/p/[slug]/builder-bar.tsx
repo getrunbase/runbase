@@ -12,6 +12,8 @@ import { VersionHistory } from "@/components/version-history";
 import { TopbarActions } from "@/components/topbar-actions";
 import type { ActionError } from "@/lib/action-error";
 import { useErrorText } from "@/lib/error-text";
+import { CopyPublicLink } from "./copy-public-link";
+import { PublicAccess } from "./public-access";
 import { discardDraft, pageHistory, publishPage, restorePage } from "./actions";
 
 export function BuilderBar({
@@ -19,6 +21,7 @@ export function BuilderBar({
   current,
   draft,
   preview,
+  admin = false,
 }: {
   id: string;
   // Published version (null: never published).
@@ -27,11 +30,15 @@ export function BuilderBar({
   draft: boolean;
   // Draft preview shown.
   preview: boolean;
+  // Workspace admin: may open the page to visitors (#203).
+  admin?: boolean;
 }) {
   const t = useTranslations("pages.builder");
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<ActionError | null>(null);
+  // Bumped when public access changes, to refresh the copy link button.
+  const [publicRev, setPublicRev] = useState(0);
   const errorText = useErrorText();
   const run = (fn: () => Promise<{ error?: ActionError }>, href?: string) =>
     start(async () => {
@@ -76,6 +83,10 @@ export function BuilderBar({
           {t("discard")}
         </Button>
       )}
+      {admin && (
+        <PublicAccess id={id} onChange={() => setPublicRev((n) => n + 1)} />
+      )}
+      {admin && <CopyPublicLink id={id} rev={publicRev} />}
       <VersionHistory
         current={current ?? 0}
         load={() => pageHistory(id)}

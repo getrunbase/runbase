@@ -4,7 +4,11 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { triggerCatalog } from "@getrunbase/core/blocks";
-import { setMcpDefault, type McpPrincipal } from "@getrunbase/core/tenant";
+import {
+  setMcpDefault,
+  type Actor,
+  type McpPrincipal,
+} from "@getrunbase/core/tenant";
 import { client, owner, raw, sql } from "./test-client";
 import { MCP_INSTRUCTIONS } from "./instructions";
 import { nestedPath, strictInput } from "./tools";
@@ -16,7 +20,7 @@ const userPrincipal = (
   session?: string,
 ): McpPrincipal => ({
   key: `user:${(o.actor as { userId: string }).userId}:cli`,
-  actor: { ...o.actor, scopes: ["read", "write", "admin"] },
+  actor: { ...(o.actor as Actor), scopes: ["read", "write", "admin"] },
   ...(session ? { session } : {}),
 });
 

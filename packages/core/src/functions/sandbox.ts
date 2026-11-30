@@ -88,6 +88,8 @@ export type SandboxOptions = {
   test?: boolean;
   // Step signal: abort = Deno process killed.
   signal?: AbortSignal;
+  // false: never copy secrets into input.secrets (visitor calls, #203).
+  legacySecrets?: boolean;
 };
 
 // console.* goes to stderr: stdout only carries JSON messages (one per
@@ -136,9 +138,10 @@ const events = Object.freeze({
 });
 globalThis.records = records;
 globalThis.events = events;
-const { input, secrets, test } = JSON.parse(await line());
-// Secrets also in input.secrets (legacy), unless the input already has that field.
-const arg = "secrets" in input ? input : { ...input, secrets };
+const { input, secrets, test, legacy } = JSON.parse(await line());
+// Secrets also in input.secrets (legacy), unless the input already has that
+// field or the caller turned it off (visitor calls).
+const arg = legacy === false || "secrets" in input ? input : { ...input, secrets };
 const out = await fn(arg, { records, events, secrets, test: test === true, parseHTML });
 await send({ out: out ?? null });
 `;
@@ -328,7 +331,7 @@ export function execFunction(
 export async function execLocal(
   f: SandboxFunction,
   input: unknown,
-  { secrets = {}, host, test, signal, ...opts }: SandboxOptions = {},
+  { secrets = {}, host, test, signal, legacySecrets, ...opts }: SandboxOptions = {},
 ): Promise<{ output: unknown; logs: string }> {
   const timeoutMs = bounded("timeoutMs", opts.timeoutMs ?? f.limits?.timeoutMs);
   const memoryMb = bounded("memoryMb", opts.memoryMb ?? f.limits?.memoryMb);
@@ -342,6 +345,7 @@ export async function execLocal(
       declared.filter((n) => n in secrets).map((n) => [n, secrets[n]]),
     ),
     test: test === true,
+    ...(legacySecrets === false && { legacy: false }),
   };
 
   // realpath: on macOS, tmpdir() goes through a symlink (/var).

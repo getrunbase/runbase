@@ -1,0 +1,1 @@
+ALTER TABLE "function_logs" ADD COLUMN "untrusted" boolean DEFAULT false NOT NULL;
