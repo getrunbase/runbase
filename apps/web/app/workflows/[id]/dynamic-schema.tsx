@@ -6,6 +6,7 @@ import { Input } from "@getrunbase/ui/components/ui/input";
 import { Label } from "@getrunbase/ui/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useErrorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import { stepSchema } from "../actions";
 import {
   formFields,
@@ -14,6 +15,7 @@ import {
   showValue,
   type JsonSchema,
 } from "../graph";
+import { htmlToText } from "../html-text";
 import type { VarScope } from "../variables";
 import { PillInput } from "./pickers";
 import { Choice, JsonInput, opts, type StepInput } from "./step-form-fields";
@@ -139,6 +141,40 @@ export function DynamicSchemaField({
   );
 }
 
+// Beyond this length a description is clamped to 3 lines with a toggle.
+const LONG_DESCRIPTION = 180;
+
+// Provider description (may hold HTML): shown as plain text, never as HTML.
+function FieldDescription({ html }: { html: string }) {
+  const t = useTranslations("workflows.stepForm");
+  const [open, setOpen] = useState(false);
+  const text = htmlToText(html);
+  if (!text) return null;
+  const long = text.length > LONG_DESCRIPTION || text.split("\n").length > 3;
+  return (
+    <div className="text-muted-foreground text-xs">
+      <p
+        title={long && !open ? text : undefined}
+        className={cn(
+          "break-words whitespace-pre-line",
+          long && !open && "line-clamp-3",
+        )}
+      >
+        {text}
+      </p>
+      {long && (
+        <button
+          type="button"
+          className="text-foreground hover:underline"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t("descriptionLess") : t("descriptionMore")}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // Form generated from an object JSON Schema, recursive on nested objects:
 // text, number, boolean, enum and string lists get controls, anything else
 // a JSON field.
@@ -170,9 +206,7 @@ export function NestedForm({
               {f.required && " *"}
             </Label>
             {f.schema?.description && (
-              <p className="text-muted-foreground text-xs">
-                {f.schema.description}
-              </p>
+              <FieldDescription html={f.schema.description} />
             )}
             {f.kind === "text" && (
               <PillInput
