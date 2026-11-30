@@ -1,6 +1,7 @@
 // Public route limits: per-IP limit before any
 // authentication (sliding window in Redis), maximum body size.
-// Used by middleware.ts and by the hooks/ingest routes (capped read).
+// Used by middleware.ts (auth, MCP) and by the hooks/ingest routes, which
+// the middleware does not run on (see guardPublicRoute).
 import Redis from "ioredis";
 import { env } from "@getrunbase/core/env";
 import { logger } from "@getrunbase/core/logger";
@@ -136,3 +137,24 @@ export const tooLarge = () =>
     { error: `Payload too large (max ${bodyMaxBytes()} bytes)` },
     { status: 413 },
   );
+
+export const tooManyRequests = (retryAfter: number) =>
+  Response.json(
+    { error: `Too many requests: retry in ${retryAfter} s` },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } },
+  );
+
+// Checks run before the body is read: declared body too large -> 413, per-IP
+// limit -> 429 + Retry-After. null: go on. Called by the middleware (auth,
+// MCP) and directly by the hooks/ingest routes: those are left out of the
+// middleware matcher because Next 15 Node middleware tees the request body
+// and can hand the route a "disturbed" body (500 on multi-packet uploads).
+export async function guardPublicRoute(
+  req: Request,
+  bucket: IpBucket,
+): Promise<Response | null> {
+  if (Number(req.headers.get("content-length") ?? 0) > bodyMaxBytes())
+    return tooLarge();
+  const r = await ipRateLimit(bucket, clientIp(req.headers));
+  return r.ok ? null : tooManyRequests(r.retryAfter);
+}

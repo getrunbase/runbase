@@ -2,7 +2,12 @@
 // Body read with a cap (413 beyond BODY_MAX_BYTES) then passed raw: the JSON
 // is parsed only after the key is authenticated.
 import { ingest } from "@getrunbase/core/ingest";
-import { BodyTooLarge, readBounded, tooLarge } from "@/lib/request-limits";
+import {
+  BodyTooLarge,
+  guardPublicRoute,
+  readBounded,
+  tooLarge,
+} from "@/lib/request-limits";
 
 type Params = Promise<{ workspace: string; object: string }>;
 
@@ -11,6 +16,10 @@ export const handler =
   async (req: Request, { params }: { params: Params }) => {
     const { workspace, object } = await params;
     let rawBody: string;
+    // Not behind the middleware (see middleware.ts matcher): 413/429 here,
+    // before the body is read.
+    const refused = await guardPublicRoute(req, "ingest");
+    if (refused) return refused;
     try {
       rawBody = await readBounded(req);
     } catch (e) {
