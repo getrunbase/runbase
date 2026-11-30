@@ -163,7 +163,12 @@ export function SecretSelect({
       >
         <SelectTrigger id={id} className="w-full font-mono">
           <KeyRound className="text-muted-foreground" />
-          <SelectValue placeholder={placeholder ?? t("placeholder")} />
+          {/* Three children under justify-between: the value grows so it
+              stays left-aligned instead of centered. */}
+          <SelectValue
+            className="min-w-0 flex-1 text-left"
+            placeholder={placeholder ?? t("placeholder")}
+          />
         </SelectTrigger>
         <SelectContent>
           {names.map((n) => (
