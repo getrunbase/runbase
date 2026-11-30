@@ -120,7 +120,8 @@ export const runsService = {
           version,
           recordId: opts.recordId ?? null,
           actor: ctx.actor,
-          input: opts.input ?? {
+          input: markUntrusted(ctx, opts.input) ?? {
+            ...(ctx.untrusted && { untrusted: true }),
             record,
             depth: opts.depth ?? 0,
             ...(opts.event !== undefined && { event: opts.event }),
@@ -414,7 +415,11 @@ export const runsService = {
     const branch = approved ? "approved" : "rejected";
     const a = ctx.actor;
     const by = {
-      ...("userId" in a ? { userId: a.userId } : { apiKeyId: a.apiKeyId }),
+      ...("userId" in a
+        ? { userId: a.userId }
+        : "apiKeyId" in a
+          ? { apiKeyId: a.apiKeyId }
+          : {}),
       scopes: a.scopes ?? [],
       label: await actorLabel(ctx),
       ...(decidedBy && { decidedBy }),
@@ -443,12 +448,23 @@ export const runsService = {
   },
 };
 
+// Run started (directly or through triggers) from an anonymous public call
+// (#203): its input carries `untrusted: true`, read by steps that must not
+// trust it (AI prompts). An explicit replay input is marked the same way.
+export function markUntrusted(ctx: TenantContext, input: unknown) {
+  if (!ctx.untrusted || input === undefined) return input;
+  return input && typeof input === "object" && !Array.isArray(input)
+    ? { ...input, untrusted: true }
+    : { value: input, untrusted: true };
+}
+
 // Human-readable decider of a human.approve step, always set: user name,
 // API key name, else `user:<id>` / `api_key:<id>`.
 export async function actorLabel(ctx: TenantContext): Promise<string> {
   const a = ctx.actor;
   const explicit = (a as { label?: unknown }).label;
   if (typeof explicit === "string" && explicit) return explicit;
+  if ("visitor" in a) return `visitor:${a.visitor.pageId}`;
   const [row] = await withTenant(ctx, (tx) =>
     "userId" in a
       ? tx.select({ name: user.name }).from(user).where(eq(user.id, a.userId))

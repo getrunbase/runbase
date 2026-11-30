@@ -1,0 +1,261 @@
+// Public pages (#203): anonymous visitors of a page made public by an admin
+// may only call functions marked `public: true`, by name, with an input
+// validated against the function's inputSchema before it runs. The visitor's
+// browser holds no rights: no generic data SDK, no session, no secret.
+//
+// Identity: a `visitor` actor (tenant/index.ts). Every transaction it opens
+// re-checks that the page is published, public, enabled (kill switch) and that
+// the URL token is still the current one, and sets a short statement_timeout.
+// Runs started from a visitor call carry `untrusted: true` in their input.
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { requireScope } from "../api-keys";
+import { audit } from "../audit";
+import { db } from "../db/client";
+import { pages } from "../db/schema";
+import { AppError, appError, notFound } from "../errors/app-error";
+import {
+  assertPublicSchema,
+  functionsService,
+  runLogged,
+  type FunctionRow,
+} from "../functions";
+import { validateSchema } from "../functions/sandbox";
+import { countRun } from "../quotas";
+import { decryptAll } from "../secrets";
+import { withTenant, type TenantContext } from "../tenant";
+import { isUuid } from "../lib/uuid";
+
+// Largest accepted visitor input (serialized JSON, bytes).
+export const PUBLIC_MAX_INPUT_BYTES = 64_000;
+// Hard cap of a public function's execution time (ms).
+export const PUBLIC_MAX_TIMEOUT_MS = 10_000;
+
+const TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
+const FN_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export const hashPublicToken = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+
+// Same error whatever the cause (unknown, revoked, disabled, unpublished
+// page): a visitor learns nothing about the site's state.
+const unavailable = () =>
+  notFound("pages.publicUnavailable", "This page is not available");
+// Same error for a missing and a private function (no name probing).
+const notCallable = (name: string) =>
+  notFound(
+    "functions.notPublic",
+    "Function {name} is not available on this page",
+    { name },
+  );
+
+export type PublicCallMeta = {
+  // Visitor IP, for the audit log (rate limiting happens in the gateway).
+  ip?: string;
+};
+
+// Size of the serialized input; unserializable input = too large.
+function inputBytes(input: unknown) {
+  try {
+    return Buffer.byteLength(JSON.stringify(input ?? null) ?? "", "utf8");
+  } catch {
+    return Infinity;
+  }
+}
+
+async function setPublic(
+  ctx: TenantContext,
+  id: string,
+  values: { publicEnabled: boolean; publicTokenHash?: string | null },
+  action: string,
+) {
+  await requireScope(ctx, "admin");
+  if (!isUuid(id))
+    throw appError("pages.notFound", "Page not found: {id}", { id });
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx
+      .update(pages)
+      .set(values)
+      .where(and(eq(pages.id, id), eq(pages.workspaceId, ctx.workspaceId)))
+      .returning({ id: pages.id, currentVersion: pages.currentVersion });
+    if (!row) throw appError("pages.notFound", "Page not found: {id}", { id });
+    await audit(
+      tx,
+      ctx,
+      action,
+      { type: "page", id },
+      {
+        enabled: values.publicEnabled,
+      },
+    );
+    return row;
+  });
+}
+
+export const publicPagesService = {
+  // Admin: opens the page to visitors. Returns the URL token when a new one
+  // is generated (none yet, or `rotate`): it is shown once, only its hash is
+  // stored. Refused on a page never published.
+  enable: async (
+    ctx: TenantContext,
+    id: string,
+    opts: { rotate?: boolean } = {},
+  ): Promise<{ token: string | null }> => {
+    const status = await publicPagesService.status(ctx, id);
+    if (!status.published)
+      throw appError(
+        "pages.publicNeedsPublish",
+        "Publish the page before making it public",
+      );
+    const token =
+      opts.rotate || !status.hasToken
+        ? randomBytes(32).toString("base64url")
+        : null;
+    await setPublic(
+      ctx,
+      id,
+      {
+        publicEnabled: true,
+        ...(token && { publicTokenHash: hashPublicToken(token) }),
+      },
+      "page.public_enable",
+    );
+    return { token };
+  },
+  // Admin: per-site kill switch. The token is kept (enable reopens the same URL).
+  disable: async (ctx: TenantContext, id: string) => {
+    await setPublic(ctx, id, { publicEnabled: false }, "page.public_disable");
+  },
+  // Admin: revokes the URL token and closes the page (a new enable issues a new URL).
+  revoke: async (ctx: TenantContext, id: string) => {
+    await setPublic(
+      ctx,
+      id,
+      { publicEnabled: false, publicTokenHash: null },
+      "page.public_revoke",
+    );
+  },
+  status: async (ctx: TenantContext, id: string) => {
+    await requireScope(ctx, "read");
+    if (!isUuid(id))
+      throw appError("pages.notFound", "Page not found: {id}", { id });
+    const [p] = await withTenant(ctx, (tx) =>
+      tx
+        .select({
+          enabled: pages.publicEnabled,
+          hash: pages.publicTokenHash,
+          version: pages.currentVersion,
+        })
+        .from(pages)
+        .where(and(eq(pages.id, id), eq(pages.workspaceId, ctx.workspaceId))),
+    );
+    if (!p) throw appError("pages.notFound", "Page not found: {id}", { id });
+    return {
+      enabled: p.enabled,
+      hasToken: p.hash !== null,
+      published: p.version !== null,
+    };
+  },
+
+  // Visitor call: `call("functionName", input)` from a public page. Never
+  // reads a session: the site token is the only credential. Checks, in order:
+  // input size, token, page public + enabled + published, function public,
+  // input schema; then runs the function in the sandbox (visitor identity,
+  // declared secrets only, capped timeout) and audits the call.
+  call: async (
+    token: unknown,
+    fnName: unknown,
+    input: unknown,
+    meta: PublicCallMeta = {},
+  ): Promise<unknown> => {
+    if (typeof token !== "string" || !TOKEN.test(token)) throw unavailable();
+    if (typeof fnName !== "string" || !FN_NAME.test(fnName))
+      throw notCallable(String(fnName).slice(0, 64));
+    const size = inputBytes(input);
+    if (size > PUBLIC_MAX_INPUT_BYTES)
+      throw appError(
+        "pages.publicInputTooLarge",
+        "Input too large: {size} bytes (max {max})",
+        {
+          size: Number.isFinite(size) ? size : -1,
+          max: PUBLIC_MAX_INPUT_BYTES,
+        },
+      );
+    const tokenHash = hashPublicToken(token);
+    // Lookup by token outside RLS (owner role), like an API key: the
+    // visitor context below re-checks it in every transaction.
+    const [page] = await db
+      .select({
+        id: pages.id,
+        organizationId: pages.organizationId,
+        workspaceId: pages.workspaceId,
+        enabled: pages.publicEnabled,
+        version: pages.currentVersion,
+      })
+      .from(pages)
+      .where(eq(pages.publicTokenHash, tokenHash))
+      .limit(1);
+    if (!page || !page.enabled || page.version === null) throw unavailable();
+    const ctx: TenantContext = {
+      organizationId: page.organizationId,
+      workspaceId: page.workspaceId,
+      actor: { visitor: { pageId: page.id, tokenHash }, scopes: ["write"] },
+      untrusted: true,
+    };
+    let ok = false;
+    let error: string | undefined;
+    try {
+      const f = await functionsService.get(ctx, fnName).catch((e: unknown) => {
+        // Page closed between the lookup and this transaction.
+        if (e instanceof AppError && e.code === "auth.accessDenied")
+          throw unavailable();
+        throw e;
+      });
+      if (!f || !f.public) throw notCallable(fnName);
+      // Defense in depth: a public row without a usable schema never runs.
+      try {
+        assertPublicSchema(
+          f as FunctionRow & { inputSchema: Record<string, unknown> },
+        );
+      } catch {
+        throw notCallable(fnName);
+      }
+      const data = validateSchema(
+        f.inputSchema as Record<string, unknown>,
+        input,
+        "input",
+      );
+      await countRun(ctx);
+      const declared = (f.permissions as { secrets?: string[] }).secrets ?? [];
+      const all = declared.length ? await decryptAll(ctx) : {};
+      const secrets = Object.fromEntries(
+        declared.filter((n) => n in all).map((n) => [n, all[n]!]),
+      );
+      const r = await runLogged(ctx, f, data, {
+        source: "page",
+        secrets,
+        maxTimeoutMs: PUBLIC_MAX_TIMEOUT_MS,
+      });
+      ok = true;
+      return r.output;
+    } catch (e) {
+      error = e instanceof AppError ? e.code : "functions.failed";
+      throw e;
+    } finally {
+      await withTenant(ctx, (tx) =>
+        audit(
+          tx,
+          ctx,
+          "page.public_call",
+          { type: "page", id: page.id },
+          {
+            function: fnName,
+            ok,
+            ...(error && { error }),
+            ...(meta.ip && { ip: meta.ip }),
+          },
+        ),
+      ).catch(() => {});
+    }
+  },
+};

@@ -280,6 +280,9 @@ export const functions = pgTable(
     permissions: jsonb("permissions").notNull(),
     // { timeoutMs?, memoryMb? } bounded by the service.
     limits: jsonb("limits").notNull().default({}),
+    // Callable by anonymous visitors of a public page (requires a non-empty
+    // inputSchema, validated server side before the function runs).
+    public: boolean("public").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [

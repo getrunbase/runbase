@@ -89,11 +89,17 @@ export const pages = pgTable(
     // Draft differs from the published version.
     hasDraft: boolean("has_draft").notNull().default(true),
     currentVersion: integer("current_version"),
+    // Public access (#203), closed by default. `publicTokenHash`: sha256 of
+    // the site URL token (null = not public, or revoked); `publicEnabled`:
+    // per-site kill switch, both required for a visitor call.
+    publicEnabled: boolean("public_enabled").notNull().default(false),
+    publicTokenHash: text("public_token_hash"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
   (t) => [
     index("pages_workspace_id_idx").on(t.workspaceId),
+    uniqueIndex("pages_public_token_hash_idx").on(t.publicTokenHash),
     index("pages_organization_id_idx").on(t.organizationId),
   ],
 );

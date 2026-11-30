@@ -81,6 +81,9 @@ export const functionInputSchema = z.object({
         .optional(),
     })
     .default({}),
+  // Callable from a public page by anonymous visitors (#203). Off by default;
+  // requires an object inputSchema (see assertPublicSchema).
+  public: z.boolean().optional(),
 });
 export type FunctionInput = z.input<typeof functionInputSchema>;
 export type FunctionRow = typeof functions.$inferSelect;
@@ -128,8 +131,10 @@ function configHash(f: {
   outputSchema?: unknown;
   permissions?: unknown;
   limits?: unknown;
+  public?: boolean;
 }) {
   const { code, inputSchema, outputSchema, permissions, limits } = f;
+  const isPublic = f.public === true;
   const description = f.description ?? null;
   return createHash("sha256")
     .update(
@@ -140,9 +145,32 @@ function configHash(f: {
         permissions,
         limits,
         description,
+        // Only when set: hashes of existing private versions stay unchanged.
+        ...(isPublic && { public: true }),
       }),
     )
     .digest("hex");
+}
+
+// A public function must declare what it accepts: an object inputSchema with
+// at least one property, validated server side before every visitor call.
+export function assertPublicSchema(f: {
+  public?: boolean;
+  inputSchema?: Record<string, unknown>;
+}) {
+  if (!f.public) return;
+  const s = f.inputSchema ?? {};
+  const props = s.properties;
+  if (
+    s.type !== "object" ||
+    !props ||
+    typeof props !== "object" ||
+    !Object.keys(props).length
+  )
+    throw appError(
+      "functions.publicNeedsSchema",
+      'A public function needs an inputSchema of type "object" with properties: visitor input is validated against it before the function runs',
+    );
 }
 
 async function insert(
@@ -315,6 +343,8 @@ export async function runLogged(
     writes?: PlannedWrite[];
     // Run step signal: abort = execution killed.
     signal?: AbortSignal;
+    // Hard cap of the timeout (visitor calls, #203), below the quota.
+    maxTimeoutMs?: number;
   },
 ) {
   const started = Date.now();
@@ -322,7 +352,10 @@ export async function runLogged(
   let error: string | null = null;
   try {
     // quota:maxRunDurationMs also caps the function's own timeout.
-    const maxMs = await quotaOf(ctx.organizationId, "quota:maxRunDurationMs");
+    const maxMs = Math.min(
+      await quotaOf(ctx.organizationId, "quota:maxRunDurationMs"),
+      opts.maxTimeoutMs ?? Infinity,
+    );
     const own = (f.limits as SandboxFunction["limits"])?.timeoutMs;
     const r = await execFunction(f as SandboxFunction, input, {
       ...(Number.isFinite(maxMs) && {
@@ -438,6 +471,7 @@ export const functionsService = {
     await requireScope(ctx, "admin");
     assertDomains(input.permissions?.domains);
     const f = functionInputSchema.parse(input);
+    assertPublicSchema(f);
     return withTenant(ctx, async (tx) => {
       // Idempotent: same code and config as the latest version = no new
       // version (agents often re-save unchanged functions).
@@ -460,7 +494,9 @@ export const functionsService = {
   create: async (ctx: TenantContext, input: FunctionInput) => {
     await requireScope(ctx, "admin");
     assertDomains(input.permissions?.domains);
-    const { name } = functionInputSchema.parse(input);
+    const parsed = functionInputSchema.parse(input);
+    assertPublicSchema(parsed);
+    const { name } = parsed;
     if (await withTenant(ctx, (tx) => find(tx, ctx, name)))
       throw appError(
         "functions.alreadyExists",

@@ -168,5 +168,7 @@
   "blocks.apiKeyMissing": "{type} : choisissez le secret de la clé API de cette étape",
   "blocks.apiKeySecretNotFound": "{type} : secret {name} introuvable",
   "workflows.missingApiKey": "{step} : aucune clé API choisie (input.apiKey : nom d'un secret du workspace)",
-  "workflows.apiKeySecretNotFound": "{step} : secret de clé API {name} introuvable"
+  "workflows.apiKeySecretNotFound": "{step} : secret de clé API {name} introuvable",
+  "functions.publicNeedsSchema": "Une fonction publique doit avoir un inputSchema de type \"object\" avec des propriétés : l'entrée du visiteur est validée avant l'exécution",
+  "functions.notPublic": "La fonction {name} n'est pas disponible sur cette page"
 }

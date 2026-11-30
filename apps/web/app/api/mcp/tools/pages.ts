@@ -1,7 +1,7 @@
 // MCP tools: pages.
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { TenantContext } from "@getrunbase/core/tenant";
+import type { Actor, TenantContext } from "@getrunbase/core/tenant";
 import { appError, notFound } from "@getrunbase/core/errors";
 import {
   formatCompileError,
@@ -118,7 +118,8 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
     for (const [block, state] of Object.entries(componentState ?? {}))
       for (const [k, v] of Object.entries(state))
         url.searchParams.set(`c.${block}.${k}`, JSON.stringify(v));
-    const a = ctx.actor;
+    // MCP contexts are never visitors (#203).
+    const a = ctx.actor as Actor;
     const token = shotToken({
       ws: ctx.workspaceId,
       ...("userId" in a ? { user: a.userId } : { key: a.apiKeyId }),

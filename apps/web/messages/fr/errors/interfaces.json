@@ -23,5 +23,8 @@
   "sdk.objectNotFound": "objet introuvable : {id}",
   "sdk.runNotFound": "run introuvable : {id}",
   "sdk.workflowNotFound": "workflow introuvable : {id}",
-  "pages.missingDefaultExport": "Le fichier d'entrée n'a pas d'export par défaut : ajoutez `export default function Page() {…}`"
+  "pages.missingDefaultExport": "Le fichier d'entrée n'a pas d'export par défaut : ajoutez `export default function Page() {…}`",
+  "pages.publicUnavailable": "Cette page n'est pas disponible",
+  "pages.publicInputTooLarge": "Entrée trop volumineuse : {size} octets (max {max})",
+  "pages.publicNeedsPublish": "Publiez la page avant de la rendre publique"
 }

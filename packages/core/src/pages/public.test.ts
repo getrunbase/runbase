@@ -1,0 +1,236 @@
+// Integration test (#203): requires DATABASE_URL and `deno` in the PATH.
+// Attack surface of anonymous visitor calls on a public page.
+import { test, after, before } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import postgres from "postgres";
+import { sql as dsql } from "drizzle-orm";
+import { withTenant, type TenantContext } from "../tenant";
+import { functionsService as fn } from "../functions";
+import { secretsService } from "../secrets";
+import { markUntrusted } from "../runs/service";
+import {
+  hashPublicToken,
+  PUBLIC_MAX_INPUT_BYTES,
+  publicPagesService as pub,
+} from "./public";
+
+// Fresh workspaces only: a throwaway master key is enough when none is set.
+process.env.SECRETS_MASTER_KEY ||= Buffer.alloc(32, 7).toString("base64");
+const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+after(() => setImmediate(() => process.exit(0)));
+
+async function owner(name: string): Promise<TenantContext> {
+  const [org] =
+    await sql`insert into organizations (name) values (${name}) returning id`;
+  const [ws] =
+    await sql`insert into workspaces (organization_id, name) values (${org!.id}, 'Default') returning id`;
+  const uid = crypto.randomUUID();
+  await sql`insert into "user" (id, name, email) values (${uid}, ${name}, ${uid + "@x.io"})`;
+  await sql`insert into memberships (user_id, organization_id, role) values (${uid}, ${org!.id}, 'owner')`;
+  return {
+    organizationId: org!.id,
+    workspaceId: ws!.id,
+    actor: { userId: uid },
+  };
+}
+
+async function page(ctx: TenantContext, published = true) {
+  const [p] =
+    await sql`insert into pages (organization_id, workspace_id, name, files, current_version)
+    values (${ctx.organizationId}, ${ctx.workspaceId}, 'Site', ${sql.json({ "index.tsx": "" })}, ${published ? 1 : null})
+    returning id`;
+  return p!.id as string;
+}
+
+const schema = {
+  type: "object",
+  properties: { n: { type: "number" } },
+  required: ["n"],
+  additionalProperties: false,
+};
+
+const code = (e: unknown) => (e as { code?: string }).code;
+async function rejects(p: Promise<unknown>, expected: string) {
+  await assert.rejects(p, (e) => {
+    assert.equal(code(e), expected);
+    return true;
+  });
+}
+
+let a: TenantContext;
+let token: string;
+let pageId: string;
+
+before(async () => {
+  execFileSync("pnpm", ["db:migrate"], { stdio: "inherit" });
+  a = await owner("PUB-A");
+  pageId = await page(a);
+  await fn.save(a, {
+    name: "double",
+    code: "export default (i) => ({ n: i.n * 2, secrets: Object.keys(i.secrets ?? {}) })",
+    inputSchema: schema,
+    public: true,
+    permissions: { domains: [], secrets: ["MINE"] },
+  });
+  await fn.save(a, {
+    name: "private-fn",
+    code: "export default () => ({ leaked: true })",
+    inputSchema: schema,
+  });
+  await secretsService.set(a, "MINE", "v1");
+  await secretsService.set(a, "OTHER", "v2");
+  token = (await pub.enable(a, pageId)).token!;
+  assert.ok(token);
+});
+
+test("public call: runs a public function with validated input", async () => {
+  const out = (await pub.call(
+    token,
+    "double",
+    { n: 21 },
+    { ip: "1.2.3.4" },
+  )) as {
+    n: number;
+    secrets: string[];
+  };
+  assert.equal(out.n, 42);
+  // Only the function's declared secret, never the others.
+  assert.deepEqual(out.secrets, ["MINE"]);
+  const [log] = await sql`select diff, actor_user_id from audit_log
+    where workspace_id = ${a.workspaceId} and action = 'page.public_call'
+    order by created_at desc limit 1`;
+  assert.equal(log!.actor_user_id, null);
+  assert.deepEqual(log!.diff, { function: "double", ok: true, ip: "1.2.3.4" });
+});
+
+test("public call: a private or unknown function is refused the same way", async () => {
+  await rejects(pub.call(token, "private-fn", { n: 1 }), "functions.notPublic");
+  await rejects(pub.call(token, "nope", { n: 1 }), "functions.notPublic");
+  await rejects(pub.call(token, "../x", { n: 1 }), "functions.notPublic");
+});
+
+test("public function: an input schema is mandatory", async () => {
+  await rejects(
+    fn.save(a, {
+      name: "open-fn",
+      code: "export default () => 1",
+      public: true,
+    }),
+    "functions.publicNeedsSchema",
+  );
+  await rejects(
+    fn.save(a, {
+      name: "open-fn",
+      code: "export default () => 1",
+      public: true,
+      inputSchema: { type: "object", properties: {} },
+    }),
+    "functions.publicNeedsSchema",
+  );
+});
+
+test("public call: invalid input is refused before the function runs", async () => {
+  await rejects(pub.call(token, "double", {}), "functions.invalidInput");
+  await rejects(
+    pub.call(token, "double", { n: "x" }),
+    "functions.invalidInput",
+  );
+  await rejects(
+    pub.call(token, "double", { n: 1, extra: 1 }),
+    "functions.invalidInput",
+  );
+  await rejects(pub.call(token, "double", "raw"), "functions.invalidInput");
+});
+
+test("public call: oversized input is refused", async () => {
+  const big = { n: 1, pad: "x".repeat(PUBLIC_MAX_INPUT_BYTES) };
+  await rejects(pub.call(token, "double", big), "pages.publicInputTooLarge");
+});
+
+test("public call: malformed or unknown token", async () => {
+  await rejects(
+    pub.call("short", "double", { n: 1 }),
+    "pages.publicUnavailable",
+  );
+  await rejects(
+    pub.call(undefined, "double", { n: 1 }),
+    "pages.publicUnavailable",
+  );
+  await rejects(
+    pub.call("A".repeat(43), "double", { n: 1 }),
+    "pages.publicUnavailable",
+  );
+});
+
+test("kill switch: a disabled site refuses calls, enable reopens the same URL", async () => {
+  await pub.disable(a, pageId);
+  await rejects(pub.call(token, "double", { n: 1 }), "pages.publicUnavailable");
+  const r = await pub.enable(a, pageId);
+  assert.equal(r.token, null);
+  assert.equal(
+    ((await pub.call(token, "double", { n: 1 })) as { n: number }).n,
+    2,
+  );
+});
+
+test("revoked token: refused, the new token works", async () => {
+  await pub.revoke(a, pageId);
+  await rejects(pub.call(token, "double", { n: 1 }), "pages.publicUnavailable");
+  const fresh = (await pub.enable(a, pageId)).token!;
+  assert.notEqual(fresh, token);
+  await rejects(pub.call(token, "double", { n: 1 }), "pages.publicUnavailable");
+  assert.equal(
+    ((await pub.call(fresh, "double", { n: 2 })) as { n: number }).n,
+    4,
+  );
+  token = fresh;
+});
+
+test("visitor context: rechecked per transaction, short statement_timeout", async () => {
+  const visitor: TenantContext = {
+    organizationId: a.organizationId,
+    workspaceId: a.workspaceId,
+    actor: {
+      visitor: { pageId, tokenHash: hashPublicToken(token) },
+      scopes: ["write"],
+    },
+  };
+  const [row] = await withTenant(visitor, (tx) =>
+    tx.execute<{ statement_timeout: string }>(dsql`show statement_timeout`),
+  );
+  assert.equal(row!.statement_timeout, "3s");
+  // Wrong token hash or another workspace: no access.
+  await rejects(
+    withTenant(
+      {
+        ...visitor,
+        actor: { visitor: { pageId, tokenHash: "x" }, scopes: ["write"] },
+      },
+      async () => 1,
+    ),
+    "auth.accessDenied",
+  );
+  const b = await owner("PUB-B");
+  await rejects(
+    withTenant({ ...visitor, workspaceId: b.workspaceId }, async () => 1),
+    "auth.accessDenied",
+  );
+  // The visitor scope never reaches admin services.
+  await rejects(
+    fn.save(visitor, { name: "evil", code: "x" }),
+    "apiKeys.scopeRequired",
+  );
+});
+
+test("enable: refused on a page never published, admin only", async () => {
+  const draft = await page(a, false);
+  await rejects(pub.enable(a, draft), "pages.publicNeedsPublish");
+});
+
+test("untrusted marker on runs started from a public call", () => {
+  const ctx = { ...a, untrusted: true };
+  assert.deepEqual(markUntrusted(ctx, { x: 1 }), { x: 1, untrusted: true });
+  assert.deepEqual(markUntrusted(a, { x: 1 }), { x: 1 });
+  assert.equal(markUntrusted(ctx, undefined), undefined);
+});
