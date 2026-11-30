@@ -17,6 +17,7 @@ import {
   disconnect,
   moveNode,
   removeEntry,
+  removeStep,
   setInput,
   setTargets,
   targetsAt,
@@ -254,11 +255,15 @@ export function WorkflowEditor({
             blocks={blocks}
             selected={selected}
             onSelect={setSelected}
-            onConnect={(s, b, t) => setDef(connect(def, s, b, t))}
-            onDisconnect={(s, b, t) => setDef(disconnect(def, s, b, t))}
-            onAddEntry={(t) => setDef(addEntry(def, t))}
-            onRemoveEntry={(t) => setDef(removeEntry(def, t))}
+            onConnect={(s, b, t) => setDef((d) => connect(d, s, b, t))}
+            onDisconnect={(s, b, t) => setDef((d) => disconnect(d, s, b, t))}
+            onAddEntry={(t) => setDef((d) => addEntry(d, t))}
+            onRemoveEntry={(t) => setDef((d) => removeEntry(d, t))}
             onMove={(id, pos) => setDef((d) => moveNode(d, id, pos))}
+            onRemove={(ids) => {
+              setDef((d) => ids.reduce((acc, id) => removeStep(acc, id), d));
+              if (selected && ids.includes(selected)) setSelected(null);
+            }}
           />
         </div>
         <aside className="bg-background flex w-100 shrink-0 flex-col gap-4.5 overflow-y-auto border-l px-5 py-4.5">
@@ -274,6 +279,8 @@ export function WorkflowEditor({
           )}
           {step && (
             <StepPanel
+              // Remount per step: the test result belongs to one step only.
+              key={step.id}
               step={step}
               block={block}
               def={def}

@@ -95,15 +95,23 @@ const valid = (a: ActorItem) => !!(a.username && a.name);
 
 // Actor picker. Nothing typed: the account's actors (created or used).
 // Typed text: the account's actors matching it first, then the Apify Store.
+// An exact actor id ("user~name") also resolves that actor, so the editor can
+// show the label of a stored Store actor after a reload.
 const actorOptions = async (i: Record<string, unknown>, ctx: NodeContext) => {
   const q = typeof i[OPTIONS_QUERY] === "string" ? i[OPTIONS_QUERY].trim() : "";
   const mine = api<Actors>(ctx, "GET", "/acts?limit=100&desc=1");
   if (!q)
     return ((await mine)?.data?.items ?? []).filter(valid).map(actorOption);
   const words = q.toLowerCase().split(/\s+/);
-  const [own, store] = await Promise.all([
+  const exact = /^[\w.-]+[~/][\w.-]+$/.test(q)
+    ? api<{ data?: ActorItem }>(ctx, "GET", `/acts/${normaliseActorId(q)}`)
+        .then((r) => (r?.data ? [r.data] : []))
+        .catch(() => [] as ActorItem[])
+    : Promise.resolve([] as ActorItem[]);
+  const [own, store, byId] = await Promise.all([
     mine,
     api<Actors>(ctx, "GET", `/store?search=${enc(q)}&limit=20`),
+    exact,
   ]);
   const matching = (own?.data?.items ?? []).filter(
     (a) =>
@@ -113,7 +121,11 @@ const actorOptions = async (i: Record<string, unknown>, ctx: NodeContext) => {
       ),
   );
   const seen = new Set<string>();
-  return [...matching, ...(store?.data?.items ?? []).filter(valid)]
+  return [
+    ...byId.filter(valid),
+    ...matching,
+    ...(store?.data?.items ?? []).filter(valid),
+  ]
     .map(actorOption)
     .filter((o) => !seen.has(o.value) && !!seen.add(o.value));
 };
