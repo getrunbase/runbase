@@ -225,7 +225,7 @@ const sourcesMatch = (p: Sources & { sourcesHash?: string | null }) =>
   );
 
 // Public URL token columns: never returned by page reads (MCP page.get
-// included); admins get the URL through publicPagesService.url.
+// included); admins get the URL through publicPagesService.token.
 type PublicSecret = { publicTokenHash: unknown; publicTokenSealed: unknown };
 
 // Rows returned to callers: the compiled output and the public token stay
