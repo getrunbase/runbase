@@ -31,4 +31,4 @@ pnpm typecheck
 pnpm test
 ```
 
-All three must pass.
+All three must pass. A `pre-push` Git hook (enabled by `pnpm install`) also runs the fast CI checks on every push: gitleaks on the pushed commits, `pnpm lint`, and `pnpm gen:docs` / `pnpm gen:skill` up to date (French doc translations included). Do not bypass it with `--no-verify`.
