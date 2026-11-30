@@ -41,21 +41,26 @@ export function useOptions(
     // Debounced: typing in an input the loader depends on (e.g. a search)
     // would otherwise start one sandbox run per keystroke.
     const timer = setTimeout(() => {
-      void stepOptions(type!, field, sent).then((r) => {
-        if (!live) return;
-        setState({
-          key,
-          options: r.data ?? [],
-          // No account picked and none to default to: point to the Account
-          // select of this step, not to Settings.
-          ...(r.error && {
-            error:
-              !sent.connection && r.error.code === "connections.missing"
-                ? t("optionsNeedAccount")
-                : errorText(r.error),
-          }),
+      void stepOptions(type!, field, sent)
+        .then((r) => {
+          if (!live) return;
+          setState({
+            key,
+            options: r.data ?? [],
+            // No account picked and none to default to: point to the Account
+            // select of this step, not to Settings.
+            ...(r.error && {
+              error:
+                !sent.connection && r.error.code === "connections.missing"
+                  ? t("optionsNeedAccount")
+                  : errorText(r.error),
+            }),
+          });
+        })
+        // Unexpected server failure: show it instead of loading forever.
+        .catch(() => {
+          if (live) setState({ key, options: [], error: t("loadFailed") });
         });
-      });
     }, DEBOUNCE_MS);
     return () => {
       live = false;

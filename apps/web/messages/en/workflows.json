@@ -568,6 +568,7 @@
     "schemaLoading": "Loading the fields…",
     "schemaRawJson": "Edit as JSON",
     "schemaNeedAccount": "Choose an account above to load the fields",
+    "loadFailed": "Could not load. Check the step's secrets and connection, then try again.",
     "chooseInDrive": "Choose in Drive",
     "changeFile": "Choose another file",
     "pickerFailed": "Google Drive could not open, try again",

@@ -568,6 +568,7 @@
     "schemaLoading": "Chargement des champs…",
     "schemaRawJson": "Modifier en JSON",
     "schemaNeedAccount": "Choisissez un compte ci-dessus pour charger les champs",
+    "loadFailed": "Chargement impossible. Vérifiez les secrets et la connexion de l'étape, puis réessayez.",
     "chooseInDrive": "Choisir dans Drive",
     "changeFile": "Choisir un autre fichier",
     "pickerFailed": "Google Drive n’a pas pu s’ouvrir, réessayez",
