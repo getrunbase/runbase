@@ -161,14 +161,15 @@ export function SecretSelect({
         disabled={disabled}
         onValueChange={(v) => (v === NEW ? setDialog(true) : pick(v))}
       >
-        <SelectTrigger id={id} className="w-full font-mono">
+        {/* Three children (key icon, value, chevron): justify-between would
+            center the value, and Radix Select.Value drops className, so the
+            trigger aligns left and pushes the chevron to the right. */}
+        <SelectTrigger
+          id={id}
+          className="w-full justify-start font-mono [&>svg:last-child]:ml-auto"
+        >
           <KeyRound className="text-muted-foreground" />
-          {/* Three children under justify-between: the value grows so it
-              stays left-aligned instead of centered. */}
-          <SelectValue
-            className="min-w-0 flex-1 text-left"
-            placeholder={placeholder ?? t("placeholder")}
-          />
+          <SelectValue placeholder={placeholder ?? t("placeholder")} />
         </SelectTrigger>
         <SelectContent>
           {names.map((n) => (
