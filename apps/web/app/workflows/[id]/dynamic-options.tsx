@@ -142,7 +142,10 @@ export function OptionsSelect({
             aria-expanded={open}
             className="w-full justify-between font-normal"
           >
-            <span className={cn("truncate", !value && "text-muted-foreground")}>
+            <span
+              title={value ? label : undefined}
+              className={cn("truncate", !value && "text-muted-foreground")}
+            >
               {value
                 ? label
                 : loading
@@ -153,7 +156,7 @@ export function OptionsSelect({
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-(--radix-popover-trigger-width) p-0"
+          className="w-(--radix-popover-trigger-width) min-w-80 p-0"
           align="start"
         >
           <Command shouldFilter={false}>
@@ -178,11 +181,13 @@ export function OptionsSelect({
                   >
                     <Check
                       className={cn(
-                        "size-4",
+                        "size-4 shrink-0 self-start mt-0.5",
                         o.value === value ? "opacity-100" : "opacity-0",
                       )}
                     />
-                    <span className="truncate">{o.label}</span>
+                    <span className="break-words whitespace-normal">
+                      {o.label}
+                    </span>
                   </CommandItem>
                 ))}
             </CommandList>
