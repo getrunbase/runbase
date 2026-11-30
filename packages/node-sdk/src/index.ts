@@ -25,9 +25,19 @@ export type NodeOAuth = {
   authorizeParams?: Record<string, string>;
 };
 
+// API key a node needs. The connector never names a secret: the user (step
+// form) or the agent (MCP) picks any workspace secret in the step's
+// `apiKey` input, and the core passes its value as `ctx.apiKey`.
+export type NodeApiKey = {
+  // What the key is, shown next to the field (e.g. "Apify API token").
+  label: string;
+};
+
 export type NodeAuth = {
-  // Workspace vault secrets read by the node (`ctx.secrets`).
+  // Workspace vault secrets read by the node (`ctx.secrets`), by fixed name.
+  // Prefer `apiKey` for a service key: the user names the secret freely.
   secrets?: string[];
+  apiKey?: NodeApiKey;
   // Reachable domains (fetch); no network if empty.
   domains?: string[];
   oauth?: NodeOAuth;
@@ -40,9 +50,22 @@ export const OAUTH_TOKEN_SECRET = "__RUNBASE_OAUTH_TOKEN";
 // (optional when the workspace has a single connection for the provider).
 export const CONNECTION_INPUT = "connection";
 
+// Input added to API key nodes: NAME of the workspace secret holding the key
+// (never the value). The core decrypts that one secret and passes it as
+// `ctx.apiKey`.
+export const API_KEY_INPUT = "apiKey";
+// Text typed in a dynamic dropdown, passed to its options loader in `input`
+// (absent when nothing is typed). Lets a loader search a large catalog.
+export const OPTIONS_QUERY = "__query";
+
+// Reserved secret carrying the resolved API key into the sandbox.
+export const API_KEY_SECRET = "__RUNBASE_API_KEY";
+
 export type NodeContext = {
   secrets: Record<string, string>;
   fetch: typeof fetch;
+  // Value of the API key picked in the step (`auth.apiKey` nodes), else "".
+  apiKey: string;
   // Test run.
   test: boolean;
 };
@@ -55,6 +78,8 @@ export type NodeExample = {
   // Expected output (strict comparison); absent: only validation counts.
   output?: unknown;
   secrets?: Record<string, string>;
+  // Value passed as `ctx.apiKey`.
+  apiKey?: string;
 };
 
 // Choice offered for an input in the step form (dropdown).
@@ -69,6 +94,37 @@ export type NodeOptionsLoader = (
 ) => Promise<NodeOption[]>;
 
 const nodeOptions = z.array(z.object({ value: z.string(), label: z.string() }));
+
+// JSON Schema of an object input, computed live (never stored).
+export type NodeJsonSchema = Record<string, unknown>;
+
+// Schema loader of an object input: same call as an options loader, returns
+// the JSON Schema of that input (e.g. the input of the picked Apify actor),
+// so the step form and agents fill it with typed fields.
+export type NodeSchemaLoader = (
+  input: Record<string, unknown>,
+  ctx: NodeContext,
+) => Promise<NodeJsonSchema>;
+
+// A loaded schema must describe an object: `type: "object"` or `properties`.
+const isObjectSchema = (v: unknown): v is NodeJsonSchema => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const s = v as { type?: unknown; properties?: unknown };
+  const props =
+    !!s.properties &&
+    typeof s.properties === "object" &&
+    !Array.isArray(s.properties);
+  return s.type === "object" || (s.type === undefined && props);
+};
+
+// Object inputs only: `type: "object"` (or a nullable/optional variant).
+const isObjectInput = (schema: unknown, key: string) => {
+  const p = (schema as { properties?: Record<string, unknown> }).properties?.[
+    key
+  ] as { type?: unknown; anyOf?: { type?: unknown }[] } | undefined;
+  const types = [p?.type, ...(p?.anyOf ?? []).map((a) => a.type)].flat();
+  return types.includes("object");
+};
 
 export type NodeConfig<I extends z.ZodType, O extends z.ZodType> = {
   id: string;
@@ -86,6 +142,8 @@ export type NodeConfig<I extends z.ZodType, O extends z.ZodType> = {
   examples?: NodeExample[];
   // Dynamic choices per input key (e.g. the tabs of a spreadsheet).
   options?: Record<string, NodeOptionsLoader>;
+  // Dynamic JSON Schema per object input key (e.g. an actor's input).
+  schemas?: Record<string, NodeSchemaLoader>;
   run: (
     input: z.output<I>,
     ctx: NodeContext,
@@ -98,11 +156,18 @@ export type NodeManifest = {
   description: string;
   branches: string[];
   sideEffect: boolean;
-  auth: { secrets: string[]; domains: string[]; oauth?: NodeOAuth };
+  auth: {
+    secrets: string[];
+    domains: string[];
+    oauth?: NodeOAuth;
+    apiKey?: NodeApiKey;
+  };
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
   // Input keys with an options loader (absent: none).
   options?: string[];
+  // Object input keys with a schema loader (absent: none).
+  schemas?: string[];
 };
 
 export type Node<
@@ -121,6 +186,12 @@ export type Node<
     input: unknown,
     ctx?: Partial<NodeContext>,
   ) => Promise<NodeOption[]>;
+  // Runs the schema loader of `field`; the output must be an object schema.
+  loadSchema: (
+    field: string,
+    input: unknown,
+    ctx?: Partial<NodeContext>,
+  ) => Promise<NodeJsonSchema>;
   manifest: () => NodeManifest;
 };
 
@@ -152,21 +223,52 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     throw new Error(`defineNode ${config.id}: OAuth nodes need object inputs`);
   if (oauth && !config.auth?.domains?.length)
     throw new Error(`defineNode ${config.id}: OAuth nodes need auth.domains`);
-  // OAuth nodes take an optional connection name.
+  const apiKey = config.auth?.apiKey;
+  if (apiKey && !(config.inputs instanceof z.ZodObject))
+    throw new Error(
+      `defineNode ${config.id}: API key nodes need object inputs`,
+    );
+  if (apiKey && !apiKey.label?.trim())
+    throw new Error(`defineNode ${config.id}: auth.apiKey needs a label`);
+  if (
+    apiKey &&
+    API_KEY_INPUT in (config.inputs as unknown as z.ZodObject).shape
+  )
+    throw new Error(
+      `defineNode ${config.id}: "${API_KEY_INPUT}" is a reserved input of API key nodes`,
+    );
+  // OAuth nodes take an optional connection name; API key nodes the name of
+  // the workspace secret holding the key (checked by the core before a run).
+  const extra = {
+    ...(oauth && {
+      [CONNECTION_INPUT]: z
+        .string()
+        .optional()
+        .describe(`Name of the ${oauth.provider} connection to use`),
+    }),
+    ...(apiKey && {
+      [API_KEY_INPUT]: z
+        .string()
+        .optional()
+        .describe(
+          `Name of the workspace secret holding the ${apiKey.label} (not the value)`,
+        ),
+    }),
+  };
   const inputs = (
-    oauth
-      ? (config.inputs as unknown as z.ZodObject).extend({
-          [CONNECTION_INPUT]: z
-            .string()
-            .optional()
-            .describe(`Name of the ${oauth.provider} connection to use`),
-        })
+    Object.keys(extra).length
+      ? (config.inputs as unknown as z.ZodObject).extend(extra)
       : config.inputs
   ) as I;
   const auth = {
     secrets: [...(config.auth?.secrets ?? [])],
     domains: [...(config.auth?.domains ?? [])],
     ...(oauth && { oauth: { ...oauth, scopes: [...oauth.scopes] } }),
+    ...(apiKey && {
+      apiKey: {
+        label: apiKey.label,
+      },
+    }),
   };
   const sideEffect = config.sideEffect ?? auth.domains.length > 0;
   const loaders = config.options ?? {};
@@ -180,9 +282,30 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     if (!shape || !(k in shape))
       throw new Error(`defineNode ${config.id}: options.${k} is not an input`);
   }
+  const schemaLoaders = config.schemas ?? {};
+  const jsonInputs = () =>
+    z.toJSONSchema(inputs, { io: "input" }) as Record<string, unknown>;
+  const declared = Object.keys(schemaLoaders).length ? jsonInputs() : {};
+  for (const [k, fn] of Object.entries(schemaLoaders)) {
+    if (typeof fn !== "function")
+      throw new Error(
+        `defineNode ${config.id}: schemas.${k} must be a function`,
+      );
+    if (!shape || !(k in shape))
+      throw new Error(`defineNode ${config.id}: schemas.${k} is not an input`);
+    if (!isObjectInput(declared, k))
+      throw new Error(
+        `defineNode ${config.id}: schemas.${k} must be an object input`,
+      );
+  }
+  const plain = (input: unknown) =>
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
   const ctxOf = (ctx: Partial<NodeContext>): NodeContext => ({
     secrets: ctx.secrets ?? {},
     fetch: ctx.fetch ?? noNetwork,
+    apiKey: ctx.apiKey ?? "",
     test: ctx.test ?? false,
   });
 
@@ -212,16 +335,24 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     async loadOptions(field, input, ctx = {}) {
       const fn = Object.hasOwn(loaders, field) ? loaders[field] : undefined;
       if (!fn) throw new Error(`${config.id}: no options for "${field}"`);
-      const raw =
-        input && typeof input === "object" && !Array.isArray(input)
-          ? (input as Record<string, unknown>)
-          : {};
-      const out = nodeOptions.safeParse(await fn(raw, ctxOf(ctx)));
+      const out = nodeOptions.safeParse(await fn(plain(input), ctxOf(ctx)));
       if (!out.success)
         throw new Error(
           `${config.id}: invalid options for "${field}": ${z.prettifyError(out.error)}`,
         );
       return out.data;
+    },
+    async loadSchema(field, input, ctx = {}) {
+      const fn = Object.hasOwn(schemaLoaders, field)
+        ? schemaLoaders[field]
+        : undefined;
+      if (!fn) throw new Error(`${config.id}: no schema for "${field}"`);
+      const out = await fn(plain(input), ctxOf(ctx));
+      if (!isObjectSchema(out))
+        throw new Error(
+          `${config.id}: invalid schema for "${field}": expected a JSON Schema of type "object"`,
+        );
+      return out;
     },
     manifest: () => ({
       id: config.id,
@@ -230,12 +361,12 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
       branches,
       sideEffect,
       auth,
-      inputSchema: z.toJSONSchema(inputs, { io: "input" }) as Record<
-        string,
-        unknown
-      >,
+      inputSchema: jsonInputs(),
       outputSchema: z.toJSONSchema(config.outputs) as Record<string, unknown>,
       ...(Object.keys(loaders).length && { options: Object.keys(loaders) }),
+      ...(Object.keys(schemaLoaders).length && {
+        schemas: Object.keys(schemaLoaders),
+      }),
     }),
   };
 }

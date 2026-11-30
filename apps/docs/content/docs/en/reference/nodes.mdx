@@ -1137,6 +1137,107 @@ Branches: `ok`, `error`.
 
 ## Connector nodes
 
+### node.apify.get_dataset_items
+
+**Get Apify dataset items**. Reads the items of an Apify dataset, such as the defaultDatasetId of a run.
+
+Branches: `ok`.
+
+#### Input
+
+| Name        | Type    | Required | Description                                                              |
+| ----------- | ------- | -------- | ------------------------------------------------------------------------ |
+| `datasetId` | string  | yes      |                                                                          |
+| `limit`     | integer | no       |                                                                          |
+| `offset`    | integer | no       |                                                                          |
+| `fields`    | array   | no       |                                                                          |
+| `apiKey`    | string  | no       | Name of the workspace secret holding the Apify API token (not the value) |
+
+#### Output
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "count": {
+      "type": "number"
+    },
+    "offset": {
+      "type": "number"
+    }
+  },
+  "required": ["items", "count", "offset"],
+  "additionalProperties": false
+}
+```
+
+### node.apify.run_actor
+
+**Run an Apify actor**. Starts an Apify actor with a JSON input and waits up to 60 seconds for it to finish. Read the results with apify.get_dataset_items on defaultDatasetId; if status is still RUNNING, read them in a later step.
+
+Branches: `ok`.
+
+#### Input
+
+| Name                | Type    | Required | Description                                                              |
+| ------------------- | ------- | -------- | ------------------------------------------------------------------------ |
+| `actorId`           | string  | yes      | Actor id, "username~name" or "username/name"                             |
+| `input`             | object  | no       |                                                                          |
+| `waitForFinishSecs` | integer | no       |                                                                          |
+| `memoryMbytes`      | integer | no       |                                                                          |
+| `timeoutSecs`       | integer | no       |                                                                          |
+| `apiKey`            | string  | no       | Name of the workspace secret holding the Apify API token (not the value) |
+
+#### Output
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "defaultDatasetId": {
+      "type": "string"
+    },
+    "actorId": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "finishedAt": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": [
+    "runId",
+    "status",
+    "defaultDatasetId",
+    "actorId",
+    "startedAt",
+    "finishedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### node.gmail.send
 
 **Send an email**. Sends an email from the connected Gmail account. Give text, html or both. threadId (and the original Message-ID in inReplyTo) sends it as a reply in that thread.
@@ -1647,18 +1748,19 @@ Branches: `ok`.
 
 #### Input
 
-| Name                | Type    | Required | Description                                        |
-| ------------------- | ------- | -------- | -------------------------------------------------- |
-| `title`             | string  | yes      | Title of the deal                                  |
-| `value`             | number  | no       | Monetary value of the deal                         |
-| `currency`          | string  | no       | Three-letter ISO currency code, e.g. EUR or USD    |
-| `personId`          | integer | no       | Pipedrive person ID to link                        |
-| `organizationId`    | integer | no       | Pipedrive organization ID to link                  |
-| `stageId`           | integer | no       | Pipedrive stage ID                                 |
-| `pipelineId`        | integer | no       | Pipedrive pipeline ID                              |
-| `ownerId`           | integer | no       | Pipedrive user ID who owns the deal                |
-| `status`            | string  | no       | Initial deal status One of: `open`, `won`, `lost`. |
-| `expectedCloseDate` | string  | no       | Expected close date (YYYY-MM-DD)                   |
+| Name                | Type    | Required | Description                                                                  |
+| ------------------- | ------- | -------- | ---------------------------------------------------------------------------- |
+| `title`             | string  | yes      | Title of the deal                                                            |
+| `value`             | number  | no       | Monetary value of the deal                                                   |
+| `currency`          | string  | no       | Three-letter ISO currency code, e.g. EUR or USD                              |
+| `personId`          | integer | no       | Pipedrive person ID to link                                                  |
+| `organizationId`    | integer | no       | Pipedrive organization ID to link                                            |
+| `stageId`           | integer | no       | Pipedrive stage ID                                                           |
+| `pipelineId`        | integer | no       | Pipedrive pipeline ID                                                        |
+| `ownerId`           | integer | no       | Pipedrive user ID who owns the deal                                          |
+| `status`            | string  | no       | Initial deal status One of: `open`, `won`, `lost`.                           |
+| `expectedCloseDate` | string  | no       | Expected close date (YYYY-MM-DD)                                             |
+| `apiKey`            | string  | no       | Name of the workspace secret holding the Pipedrive API token (not the value) |
 
 #### Output
 
@@ -1714,13 +1816,14 @@ Branches: `ok`.
 
 #### Input
 
-| Name         | Type    | Required | Description                                                   |
-| ------------ | ------- | -------- | ------------------------------------------------------------- |
-| `term`       | string  | yes      | Search term (at least 2 characters unless exactMatch is true) |
-| `itemTypes`  | array   | no       | Entity types to search                                        |
-| `exactMatch` | boolean | no       | Match only exact values (case-insensitive)                    |
-| `limit`      | integer | no       | Maximum number of results to return (1 to 100)                |
-| `cursor`     | string  | no       | Pagination cursor returned by a previous search               |
+| Name         | Type    | Required | Description                                                                  |
+| ------------ | ------- | -------- | ---------------------------------------------------------------------------- |
+| `term`       | string  | yes      | Search term (at least 2 characters unless exactMatch is true)                |
+| `itemTypes`  | array   | no       | Entity types to search                                                       |
+| `exactMatch` | boolean | no       | Match only exact values (case-insensitive)                                   |
+| `limit`      | integer | no       | Maximum number of results to return (1 to 100)                               |
+| `cursor`     | string  | no       | Pagination cursor returned by a previous search                              |
+| `apiKey`     | string  | no       | Name of the workspace secret holding the Pipedrive API token (not the value) |
 
 #### Output
 
@@ -1817,6 +1920,7 @@ Branches: `ok`.
 | `organizationId` | integer | no       | Pipedrive organization ID to link                                               |
 | `ownerId`        | integer | no       | Pipedrive user ID who owns the person                                           |
 | `visibleTo`      | integer | no       | Visibility level (1 owner, 3 entire company, 5 owner and followers, 7 everyone) |
+| `apiKey`         | string  | no       | Name of the workspace secret holding the Pipedrive API token (not the value)    |
 
 #### Output
 
@@ -1886,11 +1990,12 @@ Branches: `ok`.
 
 #### Input
 
-| Name        | Type   | Required | Description                               |
-| ----------- | ------ | -------- | ----------------------------------------- |
-| `chatId`    | union  | yes      |                                           |
-| `text`      | string | yes      |                                           |
-| `parseMode` | string | no       | One of: `MarkdownV2`, `HTML`, `Markdown`. |
+| Name        | Type   | Required | Description                                                                 |
+| ----------- | ------ | -------- | --------------------------------------------------------------------------- |
+| `chatId`    | union  | yes      |                                                                             |
+| `text`      | string | yes      |                                                                             |
+| `parseMode` | string | no       | One of: `MarkdownV2`, `HTML`, `Markdown`.                                   |
+| `apiKey`    | string | no       | Name of the workspace secret holding the Telegram bot token (not the value) |
 
 #### Output
 

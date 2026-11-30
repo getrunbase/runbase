@@ -257,3 +257,176 @@ test("options: declared in the manifest, run with the OAuth token through ctx.fe
   });
   await assert.rejects(bad.loadOptions("a", {}), /invalid options/);
 });
+
+test("schemas: declared in the manifest, loaded through the runtime and validated", async () => {
+  let seenAuth: string | null = null;
+  const node = defineNode({
+    id: "acme.actor",
+    auth: {
+      domains: ["api.acme.com"],
+      oauth: {
+        provider: "acme",
+        authorizeUrl: "https://acme.com/auth",
+        tokenUrl: "https://acme.com/token",
+        scopes: [],
+      },
+    },
+    inputs: z.object({
+      actor: z.string(),
+      input: z.record(z.string(), z.unknown()).optional(),
+    }),
+    outputs: z.object({}),
+    schemas: {
+      input: async (input, ctx) => {
+        const r = await ctx.fetch(`https://api.acme.com/${input.actor}`);
+        return (await r.json()) as Record<string, unknown>;
+      },
+    },
+    run: async () => ({}),
+  });
+  assert.deepEqual(node.manifest().schemas, ["input"]);
+  assert.equal(double.manifest().schemas, undefined);
+  const schema = {
+    type: "object",
+    properties: { url: { type: "string" } },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (req: Request) => {
+    seenAuth = req.headers.get("authorization");
+    return new Response(JSON.stringify(schema));
+  }) as typeof fetch;
+  try {
+    const run = connectorRuntime([node]);
+    assert.deepEqual(
+      await run(
+        {
+          __runbase: "schema",
+          node: "acme.actor",
+          field: "input",
+          input: { actor: "a1" },
+        },
+        { secrets: { __RUNBASE_OAUTH_TOKEN: "tok" } },
+      ),
+      schema,
+    );
+    await assert.rejects(
+      run(
+        { __runbase: "schema", node: "acme.actor", field: "actor", input: {} },
+        {},
+      ),
+      /no schema for "actor"/,
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(seenAuth, "Bearer tok");
+
+  // Properties alone count as an object schema; anything else is refused.
+  const of = (out: unknown) =>
+    defineNode({
+      id: "acme.dyn",
+      inputs: z.object({ cfg: z.object({}).loose() }),
+      outputs: z.object({}),
+      schemas: { cfg: async () => out as never },
+      run: async () => ({}),
+    });
+  assert.deepEqual(await of({ properties: {} }).loadSchema("cfg", {}), {
+    properties: {},
+  });
+  for (const bad of [null, [], { type: "string" }, { type: "array" }])
+    await assert.rejects(of(bad).loadSchema("cfg", {}), /invalid schema/);
+
+  // Only object inputs can have a schema loader.
+  assert.throws(
+    () =>
+      defineNode({
+        id: "acme.bad",
+        inputs: z.object({ s: z.string() }),
+        outputs: z.object({}),
+        schemas: { s: async () => ({ type: "object" }) },
+        run: async () => ({}),
+      }),
+    /schemas.s must be an object input/,
+  );
+  assert.throws(
+    () =>
+      defineNode({
+        id: "acme.bad",
+        inputs: z.object({}),
+        outputs: z.object({}),
+        schemas: { nope: async () => ({ type: "object" }) },
+        run: async () => ({}),
+      }),
+    /schemas.nope is not an input/,
+  );
+});
+
+test("apiKey: reserved input, manifest, value passed as ctx.apiKey", async () => {
+  const { API_KEY_INPUT, API_KEY_SECRET } = await import("./index");
+  const node = defineNode({
+    id: "keyed.whoami",
+    inputs: z.object({ q: z.string() }),
+    outputs: z.object({ key: z.string(), name: z.unknown() }),
+    auth: {
+      apiKey: { label: "Keyed token" },
+      domains: ["keyed.dev"],
+    },
+    options: {
+      q: async (_i, ctx) => [{ value: ctx.apiKey, label: "k" }],
+    },
+    run: async (input, ctx) => ({
+      key: ctx.apiKey,
+      name: (input as Record<string, unknown>)[API_KEY_INPUT],
+    }),
+  });
+  const m = node.manifest();
+  assert.deepEqual(m.auth.apiKey, {
+    label: "Keyed token",
+  });
+  const props = (m.inputSchema as { properties: Record<string, unknown> })
+    .properties;
+  assert.ok(API_KEY_INPUT in props);
+  assert.deepEqual(await node.execute({ q: "x" }, { apiKey: "v" }), {
+    branch: "ok",
+    output: { key: "v", name: undefined },
+  });
+  const run = connectorRuntime([node]);
+  const r = await run(
+    {
+      __runbase: "run",
+      node: "keyed.whoami",
+      input: { q: "x", apiKey: "MY_KEY" },
+    },
+    { secrets: { [API_KEY_SECRET]: "secret-value" } },
+  );
+  assert.deepEqual(r, {
+    branch: "ok",
+    output: { key: "secret-value", name: "MY_KEY" },
+  });
+  const opts = await run(
+    { __runbase: "options", node: "keyed.whoami", field: "q", input: {} },
+    { secrets: { [API_KEY_SECRET]: "v2" } },
+  );
+  assert.deepEqual(opts, [{ value: "v2", label: "k" }]);
+  // Reserved key and label checks.
+  assert.throws(
+    () =>
+      defineNode({
+        id: "keyed.bad",
+        inputs: z.object({ apiKey: z.string() }),
+        outputs: z.object({}),
+        auth: { apiKey: { label: "x" } },
+        run: async () => ({}),
+      }),
+    /reserved input/,
+  );
+  // Nodes without auth.apiKey: no input added, ctx.apiKey empty.
+  const plain = defineNode({
+    id: "keyed.plain",
+    inputs: z.object({}),
+    outputs: z.object({ key: z.string() }),
+    run: async (_i, ctx) => ({ key: ctx.apiKey }),
+  });
+  assert.equal(plain.manifest().auth.apiKey, undefined);
+  assert.deepEqual((await plain.execute({})).output, { key: "" });
+});

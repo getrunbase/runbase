@@ -1,0 +1,38 @@
+#!/bin/sh
+# Fast local checks before a push, mirroring the CI jobs that fail most often.
+# Enabled by `pnpm install` (prepare: core.hooksPath=.githooks). Skip once with
+# `git push --no-verify`. Typecheck and tests stay in CI (too slow for a hook).
+set -e
+cd "$(git rev-parse --show-toplevel)"
+z=0000000000000000000000000000000000000000
+
+# Secret scan of the pushed commits only. gitleaks binary first, Docker
+# otherwise (reads the diff on stdin: works in worktrees too).
+while read -r _ local _ remote; do
+  [ "$local" = "$z" ] && continue
+  if [ "$remote" = "$z" ]; then range="origin/main..$local"; else range="$remote..$local"; fi
+  [ -z "$(git rev-list "$range" 2>/dev/null | head -1)" ] && continue
+  echo "pre-push: gitleaks on $range"
+  if command -v gitleaks >/dev/null 2>&1; then
+    git log -p -U0 "$range" | gitleaks detect --pipe --config .gitleaks.toml --redact
+  elif docker info >/dev/null 2>&1; then
+    git log -p -U0 "$range" | docker run --rm -i -v "$PWD/.gitleaks.toml:/cfg.toml:ro" \
+      ghcr.io/gitleaks/gitleaks:v8.18.4 detect --pipe --config /cfg.toml --redact
+  else
+    echo "pre-push: gitleaks skipped (install gitleaks or start Docker)"
+  fi
+done
+
+echo "pre-push: lint"
+pnpm -s lint
+
+# Generated docs (French translations included) and the agent skill must be
+# committed up to date, as checked by the Docs and Test jobs.
+echo "pre-push: gen:docs, gen:skill"
+pnpm -s gen:docs >/dev/null
+pnpm -s gen:skill >/dev/null
+if ! git diff --quiet -- apps/docs/content apps/docs/translations skills; then
+  git --no-pager diff --stat -- apps/docs/content apps/docs/translations skills
+  echo "pre-push: generated docs or skill out of date: commit the changes above"
+  exit 1
+fi

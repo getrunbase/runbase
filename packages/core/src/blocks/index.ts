@@ -9,6 +9,7 @@ import { decryptAll } from "../secrets";
 import type { TenantContext } from "../tenant";
 import * as catalog from "./catalog";
 import { connectorBlocks, NODE_PREFIX } from "./connectors";
+import { API_KEY_INPUT } from "@getrunbase/node-sdk";
 import { triggerVariants } from "../triggers/schema";
 
 export * from "./block";
@@ -173,6 +174,9 @@ export const blocksService = {
         ...(b.deprecated ? { deprecated: b.deprecated } : {}),
         ...(b.app ? { app: b.app } : {}),
         ...(b.optionFields?.length ? { options: [...b.optionFields] } : {}),
+        ...(b.schemaFields?.length ? { schemas: [...b.schemaFields] } : {}),
+        // API key nodes: `apiKey.input` holds the NAME of a workspace secret.
+        ...(b.apiKey ? { apiKey: { ...b.apiKey, input: API_KEY_INPUT } } : {}),
         inputSchema: z.toJSONSchema(b.inputSchema) as unknown,
         outputSchema: z.toJSONSchema(b.outputSchema) as unknown,
       }))
@@ -196,6 +200,25 @@ export const blocksService = {
         { kind: "not_found" },
       );
     return b.options(field, input, blockContext(ctx));
+  },
+  // JSON Schema of a dynamic object input (step form sub-form, MCP), loaded
+  // live with the step's OAuth connection: never stored, so it never drifts.
+  schema: async (
+    ctx: TenantContext,
+    type: string,
+    field: string,
+    input: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> => {
+    await requireScope(ctx, "write");
+    const b = await getBlock(ctx, type);
+    if (!b?.schema || !b.schemaFields?.includes(field))
+      throw appError(
+        "blocks.noSchema",
+        "{type} has no dynamic schema for {field}",
+        { type, field },
+        { kind: "not_found" },
+      );
+    return b.schema(field, input, blockContext(ctx));
   },
   // Agent-facing catalog (MCP blocks.list): blocks for new use (no
   // deprecated ones), then the triggers with `kind: "trigger"`.

@@ -7,8 +7,19 @@ description: "Les outils blocks.* du serveur MCP de Runbase, générés à parti
 
 ## blocks.list
 
-Catalogue des blocs de workflow (kind : "block") : type, branches, schémas JSON d'entrée et de sortie, y compris les fonctions de l'espace de travail sous la forme fn.&lt;name&gt;. Liste aussi les déclencheurs (kind : "trigger", pour definition.trigger) avec leurs paramètres dans inputSchema. Les blocs obsolètes sont omis (ils tournent toujours dans les workflows existants).
+Catalogue des blocs de workflow (kind: "block") : type, branches, schémas JSON d'entrée et de sortie (`schemas` liste les entrées objet dont les champs viennent de blocks.schema ; `apiKey` \{ label, input \} marque un nœud de connecteur qui a besoin d'une clé API : mettez dans l'entrée `apiKey` de l'étape le NOM d'un secret du workspace qui la contient (secrets.list ; créez-en un avec secrets.set si besoin, sous n'importe quel nom), jamais la clé elle-même), fonctions du workspace comprises sous la forme fn.&lt;name&gt;. Liste aussi les déclencheurs (kind: "trigger", pour definition.trigger) avec leurs paramètres dans inputSchema. Les blocs dépréciés sont omis (ils tournent encore dans les workflows existants).
 
 | Nom         | Type   | Requis | Description                                                                        |
 | ----------- | ------ | ------ | ---------------------------------------------------------------------------------- |
 | `workspace` | string | non    | Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif) |
+
+## blocks.schema
+
+Schéma JSON en direct d'une entrée objet dynamique d'un bloc de connecteur (listée dans `schemas` par blocks.list), calculé à partir des autres entrées déjà choisies (par exemple l'entrée de l'acteur choisi). Remplissez cette entrée avec ces champs ; rien n'est enregistré, rappelez l'outil quand les autres entrées changent.
+
+| Nom         | Type   | Requis | Description                                                       |
+| ----------- | ------ | ------ | ----------------------------------------------------------------- |
+| `type`      | string | oui    | Type de bloc, par exemple node.apify.run_actor                    |
+| `field`     | string | oui    | Clé d'entrée listée dans `schemas`                                |
+| `input`     | object | non    | Entrées déjà choisies (connexion ou nom du secret apiKey compris) |
+| `workspace` | string | non    | Id ou nom du workspace (par défaut : workspace actif)             |

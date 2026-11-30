@@ -172,6 +172,9 @@ export type Block<
   app?: BlockApp;
   // OAuth provider of a connector node: a connection to it is required.
   oauthProvider?: string;
+  // API key of a connector node: the step's `apiKey` input names the
+  // workspace secret holding it (label and key page for the step form).
+  apiKey?: { label: string };
   // Inputs whose choices are loaded on demand (connector nodes), and the
   // loader: called with the inputs already filled in the step form.
   optionFields?: readonly string[];
@@ -180,6 +183,14 @@ export type Block<
     input: unknown,
     ctx: BlockContext,
   ) => Promise<BlockOption[]>;
+  // Object inputs whose JSON Schema is loaded on demand (connector nodes),
+  // and the loader: same call as `options`, returns an object JSON Schema.
+  schemaFields?: readonly string[];
+  schema?: (
+    field: string,
+    input: unknown,
+    ctx: BlockContext,
+  ) => Promise<Record<string, unknown>>;
   // Simulated result in dry run; by default, first branch and null output.
   simulate?: (input: z.infer<I>) => BlockResult<O>;
   run: (input: z.infer<I>, ctx: BlockContext) => Promise<BlockResult<O>>;

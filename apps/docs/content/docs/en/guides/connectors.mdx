@@ -6,8 +6,8 @@ description: Build workflow nodes with @getrunbase/node-sdk and defineNode.
 A **connector** is a package that exports one or more nodes. Each node becomes
 a workflow node named `node.<id>`, listed in the
 [nodes reference](/docs/reference/nodes). Nodes run in the functions sandbox:
-no disk, no environment, network limited to the declared domains, secrets
-limited to the declared names.
+no disk, no environment, network limited to the declared domains, and only
+the API key picked in the step.
 
 ## Package layout
 
@@ -51,11 +51,18 @@ export const createTicket = defineNode({
   description: "Creates a support ticket in Acme.",
   inputs: z.object({ title: z.string().min(1), body: z.string() }),
   outputs: z.object({ id: z.string() }),
-  auth: { secrets: ["ACME_TOKEN"], domains: ["api.acme.com"] },
+  auth: {
+    apiKey: {
+      label: "Acme API key",
+    },
+    domains: ["api.acme.com"],
+  },
   run: async (input, ctx) => {
+    if (!ctx.apiKey)
+      throw new Error("Acme API key missing: pick the API key in the step");
     const res = await ctx.fetch("https://api.acme.com/tickets", {
       method: "POST",
-      headers: { authorization: `Bearer ${ctx.secrets.ACME_TOKEN}` },
+      headers: { authorization: `Bearer ${ctx.apiKey}` },
       body: JSON.stringify(input),
     });
     if (!res.ok) throw new Error(`Acme failed (${res.status})`);
@@ -75,13 +82,38 @@ export default [createTicket];
 - `examples` are played by `runbase node test` without network: `ctx.fetch`
   refuses every call. Add them only to nodes that make no request. Test
   nodes that call an API in `<slug>.test.ts` with a mocked `fetch`
-  (`execute(input, { fetch, secrets })`), like `connectors/slack/slack.test.ts`.
+  (`execute(input, { fetch, apiKey: "test-key" })`), like `connectors/slack/slack.test.ts`.
+
+## API keys
+
+A connector never names a secret. Declare what the key is with
+`auth.apiKey`, and read its value from `ctx.apiKey`, like a normal function
+argument:
+
+- `label` describes the key (for example `"Acme API key"`). The step form
+  shows it next to the field.
+- `defineNode` adds an `apiKey` input to the node: the **name** of the
+  workspace secret that holds the key, never its value. `apiKey` is a
+  reserved input name.
+- Users store their keys in **Settings › Secrets** under any name they like.
+  In the step, they pick one in the API key field, or create one from there.
+  Several accounts of the same service work side by side: each step picks
+  its own key.
+- Agents set the same input through MCP: `secrets.list` returns the secret
+  names (never the values), then the agent writes
+  `"apiKey": "<secret name>"` in the step input.
+- Before each run, Runbase decrypts only that secret and passes it as
+  `ctx.apiKey`, to `run` and to options and schema loaders. It is `""` when
+  no key is picked: throw a clear error that tells the user to pick the API
+  key in the step.
+- Never write a fixed secret name such as `ACME_TOKEN` in the code, the
+  README or an error message.
 
 ## OAuth connections
 
 Contributed connectors use an API key unless their issue asks for OAuth.
 For services that require a sign-in (Google, Microsoft…), declare
-`auth.oauth` instead of an API key secret:
+`auth.oauth` instead of `auth.apiKey`:
 
 ```ts
 auth: {

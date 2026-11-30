@@ -564,7 +564,12 @@
     "optionsLoading": "Loading…",
     "optionsPlaceholder": "Choose…",
     "optionsEmpty": "Nothing to choose from",
+    "optionsSearch": "Search…",
     "optionsNeedAccount": "Choose an account above to load the options",
+    "schemaLoading": "Loading the fields…",
+    "schemaRawJson": "Edit as JSON",
+    "schemaNeedAccount": "Choose an account above to load the fields",
+    "loadFailed": "Could not load. Check the step's secrets and connection, then try again.",
     "chooseInDrive": "Choose in Drive",
     "changeFile": "Choose another file",
     "pickerFailed": "Google Drive could not open, try again",
@@ -577,7 +582,9 @@
     "cellsHelp": "Optional range in the tab, e.g. A2:C10. Empty: the whole tab.",
     "firstRowHeaders": "First row holds the column names",
     "rowsJson": "Rows (JSON)",
-    "rowsJsonHelp": "To add several rows or a list from a previous step: an array of objects keyed by column name."
+    "rowsJsonHelp": "To add several rows or a list from a previous step: an array of objects keyed by column name.",
+    "apiKeyPlaceholder": "Choose the secret holding the key",
+    "apiKeyNeeded": "Choose the {label} first to load this field."
   },
   "pickers": {
     "chooseObject": "Choose a table",

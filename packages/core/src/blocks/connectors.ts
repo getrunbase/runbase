@@ -13,6 +13,8 @@ import {
   type Registry,
 } from "@getrunbase/node-sdk/build";
 import {
+  API_KEY_INPUT,
+  API_KEY_SECRET,
   CONNECTION_INPUT,
   OAUTH_TOKEN_SECRET,
   type NodeManifest,
@@ -20,7 +22,7 @@ import {
 import type { Block, BlockApp, BlockContext, BlockOption } from "./block";
 import { logoDataUrl } from "../catalog/logo";
 import { execFunction } from "../functions/sandbox";
-import { decryptAll } from "../secrets";
+import { decryptAll, decryptSecret } from "../secrets";
 import { accessToken } from "../connections/tokens";
 import { withSecrets } from "./catalog/external";
 import { appError } from "../errors/app-error";
@@ -165,6 +167,27 @@ function nodeBlock(c: Loaded, m: NodeManifest): Block {
       );
       declared.push(OAUTH_TOKEN_SECRET);
     }
+    // API key nodes: decrypt only the secret named by the step.
+    if (m.auth.apiKey) {
+      const name = (input as Record<string, unknown> | null)?.[API_KEY_INPUT];
+      if (typeof name !== "string" || !name.trim())
+        throw appError(
+          "blocks.apiKeyMissing",
+          "{type}: choose the API key secret of this step",
+          { type },
+        );
+      const value = bctx.tenant
+        ? await decryptSecret(bctx.tenant, name)
+        : undefined;
+      if (value === undefined)
+        throw appError(
+          "blocks.apiKeySecretNotFound",
+          "{type}: secret {name} not found",
+          { type, name },
+        );
+      secrets[API_KEY_SECRET] = value;
+      declared.push(API_KEY_SECRET);
+    }
     const { output } = await execFunction(
       {
         code: await c.code(),
@@ -189,6 +212,11 @@ function nodeBlock(c: Loaded, m: NodeManifest): Block {
     sideEffect: m.sideEffect,
     app: c.app,
     ...(m.auth.oauth && { oauthProvider: m.auth.oauth.provider }),
+    ...(m.auth.apiKey && {
+      apiKey: {
+        label: m.auth.apiKey.label,
+      },
+    }),
     ...(m.options?.length && {
       optionFields: m.options,
       options: async (field, input, bctx) => {
@@ -203,6 +231,22 @@ function nodeBlock(c: Loaded, m: NodeManifest): Block {
             { type },
           );
         return out as BlockOption[];
+      },
+    }),
+    ...(m.schemas?.length && {
+      schemaFields: m.schemas,
+      schema: async (field, input, bctx) => {
+        const out = await sandbox(bctx, input, {
+          __runbase: "schema",
+          field,
+        });
+        if (!out || typeof out !== "object" || Array.isArray(out))
+          throw appError(
+            "blocks.connectorBadSchema",
+            "{type}: connector returned no schema",
+            { type },
+          );
+        return out as Record<string, unknown>;
       },
     }),
     // `{{secret.NAME}}` in inputs is resolved (and redacted from the output),

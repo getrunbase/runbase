@@ -23,6 +23,7 @@ import { ObjectPicker, PillInput } from "./pickers";
 import { AiBlockConfig, type BlockAiValue } from "./ai-config";
 import { RecordFieldsForm } from "./record-fields";
 import { OptionsSelect } from "./dynamic-options";
+import { DynamicSchemaField } from "./dynamic-schema";
 import { SheetsForm } from "./sheets-form";
 import {
   Choice,
@@ -50,11 +51,17 @@ export function SchemaForm({
   objects,
   scope,
   options,
+  schemas,
+  apiKey,
 }: {
+  // API key nodes: the `apiKey` input names a workspace secret.
+  apiKey?: { label: string };
   // Block type: OAuth nodes get an account selector.
   type?: string;
   // Inputs with choices loaded from the connected account (dropdowns).
   options?: string[];
+  // Object inputs whose fields are loaded from the connected account.
+  schemas?: string[];
   schema: unknown;
   value: Input;
   onChange: (v: Input) => void;
@@ -72,11 +79,17 @@ export function SchemaForm({
     onChange(next);
   };
   // Account first on steps that need a connection.
+  const first = (k: string) =>
+    k === "connection" || (!!apiKey && k === "apiKey");
   const fields = formFields(schema).sort(
-    (a, b) => +(b.key === "connection") - +(a.key === "connection"),
+    (a, b) => +first(b.key) - +first(a.key),
   );
+  // No API key chosen: loaders would fail, show a hint instead.
+  const needKey =
+    !!apiKey && !(typeof value.apiKey === "string" && value.apiKey);
   const secretNames = useSecretNames();
   const dynamic = (k: string) => options?.includes(k) ?? false;
+  const typed = (k: string) => schemas?.includes(k) ?? false;
   // Google Sheets: file picked in Drive, tab and columns from the sheet.
   if (type?.startsWith("node.google_sheets."))
     return (
@@ -94,11 +107,14 @@ export function SchemaForm({
   const folded = (f: (typeof fields)[number]) =>
     !!type?.startsWith("node.") &&
     !f.required &&
-    f.key !== "connection" &&
-    !dynamic(f.key);
+    !first(f.key) &&
+    !dynamic(f.key) &&
+    !typed(f.key);
   const field = (f: (typeof fields)[number]) => (
     <div key={f.key} className="space-y-1">
-      {f.key === "recordId" || f.key === "id" ? (
+      {apiKey && f.key === "apiKey" ? (
+        <Label>{apiKey.label} *</Label>
+      ) : f.key === "recordId" || f.key === "id" ? (
         <RecordField
           value={value[f.key]}
           scope={scope}
@@ -146,7 +162,19 @@ export function SchemaForm({
           onChange={(n) => set("connection", n)}
         />
       )}
-      {f.kind === "text" && dynamic(f.key) && (
+      {apiKey && f.key === "apiKey" && (
+        <SecretSelect
+          value={String(value.apiKey ?? "")}
+          onChange={(n) => set("apiKey", n)}
+          placeholder={tf("apiKeyPlaceholder")}
+        />
+      )}
+      {needKey && (dynamic(f.key) || typed(f.key)) && (
+        <p className="text-muted-foreground text-xs">
+          {tf("apiKeyNeeded", { label: apiKey!.label })}
+        </p>
+      )}
+      {!needKey && f.kind === "text" && dynamic(f.key) && (
         <OptionsSelect
           type={type}
           field={f.key}
@@ -157,6 +185,7 @@ export function SchemaForm({
         />
       )}
       {!(provider && f.key === "connection") &&
+        !(apiKey && f.key === "apiKey") &&
         !dynamic(f.key) &&
         f.key !== "object" &&
         f.key !== "objects" &&
@@ -280,13 +309,26 @@ export function SchemaForm({
           onChange={(v) => set("ai", v)}
         />
       )}
-      {f.kind === "json" && f.key !== "data" && f.key !== "ai" && (
-        <JsonInput
-          key={JSON.stringify(value[f.key] ?? null)}
+      {!needKey && typed(f.key) && (
+        <DynamicSchemaField
+          type={type}
+          field={f.key}
+          input={value}
           value={value[f.key]}
           onChange={(v) => set(f.key, v)}
+          scope={scope}
         />
       )}
+      {f.kind === "json" &&
+        f.key !== "data" &&
+        f.key !== "ai" &&
+        !typed(f.key) && (
+          <JsonInput
+            key={JSON.stringify(value[f.key] ?? null)}
+            value={value[f.key]}
+            onChange={(v) => set(f.key, v)}
+          />
+        )}
     </div>
   );
   const advanced = fields.filter(folded);

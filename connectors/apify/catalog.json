@@ -1,0 +1,9 @@
+{
+  "slug": "apify",
+  "displayName": "Apify",
+  "icon": "bot",
+  "description": "Run Apify actors (Google Maps, SERP, website analysis and thousands more) and read their datasets.",
+  "categories": ["scraping", "data"],
+  "docsUrl": "https://docs.apify.com/api/v2",
+  "credentialType": "apiKey"
+}

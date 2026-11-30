@@ -184,3 +184,40 @@ test("CodeFrame: a bundle load failure shows the error, no endless spinner", asy
   assert.match(box.getAttribute("data-code-error") ?? "", /HTTP 200/);
   await act(async () => root.unmount());
 });
+
+// Screenshot: the page frame runs without `screen` so it grows to its
+// content (`resize`), otherwise the capture stops at the default iframe
+// height (150 px).
+test("CodeFrame: auto height follows the runtime resize", async () => {
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => {
+    root.render(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}}>
+        <CodeFrame
+          id="shot"
+          props={{}}
+          host={{
+            bundle: async () => ({ bundle: "B", css: "" }),
+            call: async () => null,
+          }}
+        />
+      </NextIntlClientProvider>,
+    );
+  });
+  const iframe = el.querySelector("iframe")!;
+  const cw = { postMessage: () => {} };
+  Object.defineProperty(iframe, "contentWindow", { value: cw });
+  await act(async () => {
+    window.dispatchEvent(
+      new win.MessageEvent("message", {
+        data: { type: "resize", height: 2345 },
+        origin: "null",
+        source: cw as never,
+      }) as unknown as Event,
+    );
+  });
+  assert.equal(iframe.style.height, "2345px");
+  await act(async () => root.unmount());
+});

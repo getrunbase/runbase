@@ -169,6 +169,25 @@ test("connect, refresh, isolate and disconnect", async () => {
     blocksService.options(b, "node.acme.read", "tab", {}),
     /Connect a acme account first/,
   );
+  // Dynamic schema of an object input: same sandbox and connection path.
+  assert.deepEqual(
+    await blocksService.schema(a, "node.acme.read", "fields", {
+      sheet: "ab",
+      connection: "work",
+    }),
+    {
+      type: "object",
+      properties: { a: { type: "string" }, b: { type: "string" } },
+    },
+  );
+  await assert.rejects(
+    blocksService.schema(a, "node.acme.read", "tab", {}),
+    /no dynamic schema for tab/,
+  );
+  await assert.rejects(
+    blocksService.schema(b, "node.acme.read", "fields", {}),
+    /Connect a acme account first/,
+  );
   assert.equal(await svc.accessToken(a, "acme", "work"), "at2");
   await assert.rejects(svc.accessToken(b, "acme", "work"), /named work/);
 
