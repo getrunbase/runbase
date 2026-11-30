@@ -201,6 +201,12 @@ npx skills add getrunbase/runbase
 
 HTTPS, backups and upgrades: [self-hosting guide](docs/self-hosting.md).
 
+## Skill packs
+
+Ready-made skills that build a full system on Runbase and keep it running:
+
+- **[gtm-skills](https://github.com/getrunbase/gtm-skills)**: your go-to-market, from strategy to signed deals. 24 skills and 4 plays find your ICP, source and score leads, write outreach sent only after your OK, and review the results every week. `npx skills add getrunbase/gtm-skills`
+
 ## Documentation
 
 The docs site lives in [`apps/docs`](apps/docs) (`pnpm --filter @getrunbase/docs dev`):
