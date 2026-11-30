@@ -7,7 +7,7 @@ import { errorItem, type ErrorItem } from "../errors/app-error";
 import { functionsService } from "../functions";
 import { secretsService } from "../secrets";
 import { z } from "zod";
-import { CONNECTION_INPUT } from "@getrunbase/node-sdk";
+import { API_KEY_INPUT, CONNECTION_INPUT } from "@getrunbase/node-sdk";
 import { resolveAi } from "../ai-providers";
 import { connectionsService } from "../connections";
 import { fnName, isTemplate, type Step } from "./validate-shared";
@@ -241,6 +241,37 @@ export async function functionSecretsChecks(
             name: secret,
           }),
         );
+  }
+  // API key connector nodes: the step names a workspace secret. Warning only:
+  // the run fails with a clear error until it is set.
+  let secretNames: Set<string> | undefined;
+  for (const s of flat) {
+    if (!(await getBlock(ctx, s.type))?.apiKey) continue;
+    const name = (s.input as Record<string, unknown> | undefined)?.[
+      API_KEY_INPUT
+    ];
+    if (typeof name !== "string" || !name.trim()) {
+      warnings.push(
+        errorItem(
+          "workflows.missingApiKey",
+          "{step}: no API key chosen (input.apiKey: name of a workspace secret)",
+          { step: s.id },
+        ),
+      );
+      continue;
+    }
+    if (isTemplate(name)) continue;
+    secretNames ??= new Set(
+      (await secretsService.list(ctx)).map((x) => x.name),
+    );
+    if (!secretNames.has(name))
+      warnings.push(
+        errorItem(
+          "workflows.apiKeySecretNotFound",
+          "{step}: API key secret {name} not found",
+          { step: s.id, name },
+        ),
+      );
   }
   let conns: { provider: string; name: string }[] | undefined;
   for (const s of flat) {

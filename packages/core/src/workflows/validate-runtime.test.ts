@@ -95,6 +95,36 @@ test("validate: runtime-only mistakes caught before the run", async () => {
   });
   assert.deepEqual(codes(r.errors), ["workflows.missingConnection"]);
 
+  // (2b) API key block: warning when no secret is chosen or it does not exist.
+  blocks["test.apikey"] = defineBlock({
+    type: "test.apikey",
+    label: "test.apikey",
+    description: "",
+    sideEffect: true,
+    inputSchema: z.object({ apiKey: z.string().optional() }),
+    outputSchema: z.object({}),
+    branches: ["ok"],
+    run: async () => ({ branch: "ok", output: {} }),
+  });
+  blocks["test.apikey"]!.apiKey = { label: "Test key" };
+  await secretsService.set(ctx, "MY_TEST_KEY", "v");
+  r = await check({
+    trigger: { type: "trigger.manual" },
+    steps: [
+      { id: "a", type: "test.apikey", input: {} },
+      { id: "b", type: "test.apikey", input: { apiKey: "NOPE" } },
+      { id: "c", type: "test.apikey", input: { apiKey: "MY_TEST_KEY" } },
+    ],
+    next: { a: { ok: ["b"] }, b: { ok: ["c"] } },
+  });
+  assert.deepEqual(codes(r.errors), []);
+  assert.deepEqual(
+    codes(r.warnings).filter((c) => c.includes("pi")),
+    ["workflows.missingApiKey", "workflows.apiKeySecretNotFound"],
+  );
+  await secretsService.remove(ctx, "MY_TEST_KEY");
+  delete blocks["test.apikey"];
+
   // (3) Secrets of ai.* steps and {{secret.X}} refs.
   r = await check({
     trigger: { type: "trigger.manual" },

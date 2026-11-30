@@ -172,7 +172,7 @@ export function definePlatformTools(server: McpServer, ctx: TenantContext) {
     "blocks.list",
     {
       description:
-        'Catalog of workflow blocks (kind: "block"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema), including the workspace functions as fn.<name>. Also lists the triggers (kind: "trigger", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).',
+        'Catalog of workflow blocks (kind: "block"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema; `apiKey` { label, input } marks a connector node that needs an API key: set the step input `apiKey` to the NAME of a workspace secret holding it (secrets.list; create one with secrets.set if needed, any name), never the key itself), including the workspace functions as fn.<name>. Also lists the triggers (kind: "trigger", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).',
     },
     () => run(() => blocksService.catalog(ctx)),
   );
@@ -187,7 +187,9 @@ export function definePlatformTools(server: McpServer, ctx: TenantContext) {
         input: z
           .record(z.string(), z.unknown())
           .optional()
-          .describe("Inputs already chosen (connection included)"),
+          .describe(
+            "Inputs already chosen (connection, or apiKey secret name, included)",
+          ),
       }),
     },
     ({ type, field, input }) =>

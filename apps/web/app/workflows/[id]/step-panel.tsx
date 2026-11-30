@@ -134,6 +134,7 @@ export function StepPanel({
             schema={block?.inputSchema}
             options={block?.options}
             schemas={block?.schemas}
+            apiKey={block?.apiKey}
             value={step.input ?? {}}
             onChange={(i) => updateInput(step.id, i)}
             objects={objects}

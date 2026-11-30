@@ -11,6 +11,7 @@ import {
   addEntry,
   addStep,
   lastAiConfig,
+  defaultApiKey,
   branchesOf,
   connect,
   disconnect,
@@ -208,9 +209,15 @@ export function WorkflowEditor({
                 const id = next.steps.at(-1)!.id;
                 // New AI block: same AI config as the last configured one.
                 const ai = t.startsWith("ai.") ? lastAiConfig(def) : undefined;
+                // API key node: same secret as the previous step of the
+                // same connector, else the only workspace secret.
+                const apiKey = blocks.find((b) => b.type === t)?.apiKey
+                  ? defaultApiKey(def, t, selected ?? undefined)
+                  : undefined;
                 next = setInput(next, id, {
                   ...defaults(t, record),
                   ...(ai && { ai }),
+                  ...(apiKey && { apiKey }),
                 });
                 // Linked to the selected step (first free branch), or to the
                 // trigger if it is selected.
