@@ -23,6 +23,7 @@ import { ObjectPicker, PillInput } from "./pickers";
 import { AiBlockConfig, type BlockAiValue } from "./ai-config";
 import { RecordFieldsForm } from "./record-fields";
 import { OptionsSelect } from "./dynamic-options";
+import { DynamicSchemaField } from "./dynamic-schema";
 import { SheetsForm } from "./sheets-form";
 import {
   Choice,
@@ -50,11 +51,14 @@ export function SchemaForm({
   objects,
   scope,
   options,
+  schemas,
 }: {
   // Block type: OAuth nodes get an account selector.
   type?: string;
   // Inputs with choices loaded from the connected account (dropdowns).
   options?: string[];
+  // Object inputs whose fields are loaded from the connected account.
+  schemas?: string[];
   schema: unknown;
   value: Input;
   onChange: (v: Input) => void;
@@ -77,6 +81,7 @@ export function SchemaForm({
   );
   const secretNames = useSecretNames();
   const dynamic = (k: string) => options?.includes(k) ?? false;
+  const typed = (k: string) => schemas?.includes(k) ?? false;
   // Google Sheets: file picked in Drive, tab and columns from the sheet.
   if (type?.startsWith("node.google_sheets."))
     return (
@@ -95,7 +100,8 @@ export function SchemaForm({
     !!type?.startsWith("node.") &&
     !f.required &&
     f.key !== "connection" &&
-    !dynamic(f.key);
+    !dynamic(f.key) &&
+    !typed(f.key);
   const field = (f: (typeof fields)[number]) => (
     <div key={f.key} className="space-y-1">
       {f.key === "recordId" || f.key === "id" ? (
@@ -280,13 +286,26 @@ export function SchemaForm({
           onChange={(v) => set("ai", v)}
         />
       )}
-      {f.kind === "json" && f.key !== "data" && f.key !== "ai" && (
-        <JsonInput
-          key={JSON.stringify(value[f.key] ?? null)}
+      {typed(f.key) && (
+        <DynamicSchemaField
+          type={type}
+          field={f.key}
+          input={value}
           value={value[f.key]}
           onChange={(v) => set(f.key, v)}
+          scope={scope}
         />
       )}
+      {f.kind === "json" &&
+        f.key !== "data" &&
+        f.key !== "ai" &&
+        !typed(f.key) && (
+          <JsonInput
+            key={JSON.stringify(value[f.key] ?? null)}
+            value={value[f.key]}
+            onChange={(v) => set(f.key, v)}
+          />
+        )}
     </div>
   );
   const advanced = fields.filter(folded);

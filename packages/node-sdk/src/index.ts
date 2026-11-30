@@ -70,6 +70,37 @@ export type NodeOptionsLoader = (
 
 const nodeOptions = z.array(z.object({ value: z.string(), label: z.string() }));
 
+// JSON Schema of an object input, computed live (never stored).
+export type NodeJsonSchema = Record<string, unknown>;
+
+// Schema loader of an object input: same call as an options loader, returns
+// the JSON Schema of that input (e.g. the input of the picked Apify actor),
+// so the step form and agents fill it with typed fields.
+export type NodeSchemaLoader = (
+  input: Record<string, unknown>,
+  ctx: NodeContext,
+) => Promise<NodeJsonSchema>;
+
+// A loaded schema must describe an object: `type: "object"` or `properties`.
+const isObjectSchema = (v: unknown): v is NodeJsonSchema => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const s = v as { type?: unknown; properties?: unknown };
+  const props =
+    !!s.properties &&
+    typeof s.properties === "object" &&
+    !Array.isArray(s.properties);
+  return s.type === "object" || (s.type === undefined && props);
+};
+
+// Object inputs only: `type: "object"` (or a nullable/optional variant).
+const isObjectInput = (schema: unknown, key: string) => {
+  const p = (schema as { properties?: Record<string, unknown> }).properties?.[
+    key
+  ] as { type?: unknown; anyOf?: { type?: unknown }[] } | undefined;
+  const types = [p?.type, ...(p?.anyOf ?? []).map((a) => a.type)].flat();
+  return types.includes("object");
+};
+
 export type NodeConfig<I extends z.ZodType, O extends z.ZodType> = {
   id: string;
   label?: string;
@@ -86,6 +117,8 @@ export type NodeConfig<I extends z.ZodType, O extends z.ZodType> = {
   examples?: NodeExample[];
   // Dynamic choices per input key (e.g. the tabs of a spreadsheet).
   options?: Record<string, NodeOptionsLoader>;
+  // Dynamic JSON Schema per object input key (e.g. an actor's input).
+  schemas?: Record<string, NodeSchemaLoader>;
   run: (
     input: z.output<I>,
     ctx: NodeContext,
@@ -103,6 +136,8 @@ export type NodeManifest = {
   outputSchema: Record<string, unknown>;
   // Input keys with an options loader (absent: none).
   options?: string[];
+  // Object input keys with a schema loader (absent: none).
+  schemas?: string[];
 };
 
 export type Node<
@@ -121,6 +156,12 @@ export type Node<
     input: unknown,
     ctx?: Partial<NodeContext>,
   ) => Promise<NodeOption[]>;
+  // Runs the schema loader of `field`; the output must be an object schema.
+  loadSchema: (
+    field: string,
+    input: unknown,
+    ctx?: Partial<NodeContext>,
+  ) => Promise<NodeJsonSchema>;
   manifest: () => NodeManifest;
 };
 
@@ -180,6 +221,26 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     if (!shape || !(k in shape))
       throw new Error(`defineNode ${config.id}: options.${k} is not an input`);
   }
+  const schemaLoaders = config.schemas ?? {};
+  const jsonInputs = () =>
+    z.toJSONSchema(inputs, { io: "input" }) as Record<string, unknown>;
+  const declared = Object.keys(schemaLoaders).length ? jsonInputs() : {};
+  for (const [k, fn] of Object.entries(schemaLoaders)) {
+    if (typeof fn !== "function")
+      throw new Error(
+        `defineNode ${config.id}: schemas.${k} must be a function`,
+      );
+    if (!shape || !(k in shape))
+      throw new Error(`defineNode ${config.id}: schemas.${k} is not an input`);
+    if (!isObjectInput(declared, k))
+      throw new Error(
+        `defineNode ${config.id}: schemas.${k} must be an object input`,
+      );
+  }
+  const plain = (input: unknown) =>
+    input && typeof input === "object" && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
   const ctxOf = (ctx: Partial<NodeContext>): NodeContext => ({
     secrets: ctx.secrets ?? {},
     fetch: ctx.fetch ?? noNetwork,
@@ -212,16 +273,24 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     async loadOptions(field, input, ctx = {}) {
       const fn = Object.hasOwn(loaders, field) ? loaders[field] : undefined;
       if (!fn) throw new Error(`${config.id}: no options for "${field}"`);
-      const raw =
-        input && typeof input === "object" && !Array.isArray(input)
-          ? (input as Record<string, unknown>)
-          : {};
-      const out = nodeOptions.safeParse(await fn(raw, ctxOf(ctx)));
+      const out = nodeOptions.safeParse(await fn(plain(input), ctxOf(ctx)));
       if (!out.success)
         throw new Error(
           `${config.id}: invalid options for "${field}": ${z.prettifyError(out.error)}`,
         );
       return out.data;
+    },
+    async loadSchema(field, input, ctx = {}) {
+      const fn = Object.hasOwn(schemaLoaders, field)
+        ? schemaLoaders[field]
+        : undefined;
+      if (!fn) throw new Error(`${config.id}: no schema for "${field}"`);
+      const out = await fn(plain(input), ctxOf(ctx));
+      if (!isObjectSchema(out))
+        throw new Error(
+          `${config.id}: invalid schema for "${field}": expected a JSON Schema of type "object"`,
+        );
+      return out;
     },
     manifest: () => ({
       id: config.id,
@@ -230,12 +299,12 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
       branches,
       sideEffect,
       auth,
-      inputSchema: z.toJSONSchema(inputs, { io: "input" }) as Record<
-        string,
-        unknown
-      >,
+      inputSchema: jsonInputs(),
       outputSchema: z.toJSONSchema(config.outputs) as Record<string, unknown>,
       ...(Object.keys(loaders).length && { options: Object.keys(loaders) }),
+      ...(Object.keys(schemaLoaders).length && {
+        schemas: Object.keys(schemaLoaders),
+      }),
     }),
   };
 }

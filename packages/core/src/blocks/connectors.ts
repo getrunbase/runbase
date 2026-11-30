@@ -205,6 +205,22 @@ function nodeBlock(c: Loaded, m: NodeManifest): Block {
         return out as BlockOption[];
       },
     }),
+    ...(m.schemas?.length && {
+      schemaFields: m.schemas,
+      schema: async (field, input, bctx) => {
+        const out = await sandbox(bctx, input, {
+          __runbase: "schema",
+          field,
+        });
+        if (!out || typeof out !== "object" || Array.isArray(out))
+          throw appError(
+            "blocks.connectorBadSchema",
+            "{type}: connector returned no schema",
+            { type },
+          );
+        return out as Record<string, unknown>;
+      },
+    }),
     // `{{secret.NAME}}` in inputs is resolved (and redacted from the output),
     // as for core blocks: a node can take a URL or a key per step.
     run: (raw, bctx) => {

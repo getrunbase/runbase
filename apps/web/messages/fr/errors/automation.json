@@ -63,6 +63,8 @@
   "blocks.connectorBadResult": "{type} : le connecteur n'a renvoyé aucune branche",
   "blocks.connectorBadOptions": "{type} : le connecteur n'a renvoyé aucun choix",
   "blocks.noOptions": "{type} ne propose pas de choix pour {field}",
+  "blocks.connectorBadSchema": "{type} : le connecteur n'a renvoyé aucun schéma",
+  "blocks.noSchema": "{type} n'a pas de schéma dynamique pour {field}",
   "ai.budgetExceeded": "Budget IA dépassé pour ce workspace ({max} USD par mois)",
   "ai.providerError": "Erreur du fournisseur IA {status}",
   "ai.budgetReached": "Budget IA atteint pour ce workspace. Augmentez-le dans les Paramètres pour continuer : les runs en pause reprendront.",

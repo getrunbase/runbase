@@ -520,10 +520,30 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.blocks.list": {
-    "en": "Catalog of workflow blocks (kind: \"block\"): type, branches, input and output JSON schemas, including the workspace functions as fn.<name>. Also lists the triggers (kind: \"trigger\", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).",
-    "fr": "Catalogue des blocs de workflow (kind : \"block\") : type, branches, schémas JSON d'entrée et de sortie, y compris les fonctions de l'espace de travail sous la forme fn.<name>. Liste aussi les déclencheurs (kind : \"trigger\", pour definition.trigger) avec leurs paramètres dans inputSchema. Les blocs obsolètes sont omis (ils tournent toujours dans les workflows existants)."
+    "en": "Catalog of workflow blocks (kind: \"block\"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema), including the workspace functions as fn.<name>. Also lists the triggers (kind: \"trigger\", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).",
+    "fr": "Catalogue des blocs de workflow (kind: \"block\") : type, branches, schémas JSON d'entrée et de sortie (`schemas` liste les entrées objet dont les champs viennent de blocks.schema), fonctions du workspace incluses sous la forme fn.<name>. Liste aussi les déclencheurs (kind: \"trigger\", pour definition.trigger) avec leurs paramètres dans inputSchema. Les blocs dépréciés sont omis (ils tournent encore dans les workflows existants)."
   },
   "mcp.blocks.list.workspace": {
+    "en": "Workspace id or name (default: active workspace)",
+    "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
+  },
+  "mcp.blocks.schema": {
+    "en": "Live JSON Schema of a dynamic object input of a connector block (listed in `schemas` by blocks.list), computed from the other inputs already chosen (e.g. the input of the picked actor). Fill that input with these fields; nothing is stored, call again when the other inputs change.",
+    "fr": "Schéma JSON en direct d'une entrée objet dynamique d'un bloc connecteur (listée dans `schemas` par blocks.list), calculé à partir des autres entrées déjà choisies (par exemple l'input de l'acteur choisi). Remplissez cette entrée avec ces champs ; rien n'est stocké, rappelez l'outil quand les autres entrées changent."
+  },
+  "mcp.blocks.schema.field": {
+    "en": "Input key listed in `schemas`",
+    "fr": "Clé d'entrée listée dans `schemas`"
+  },
+  "mcp.blocks.schema.input": {
+    "en": "Inputs already chosen (connection included)",
+    "fr": "Entrées déjà choisies (connexion incluse)"
+  },
+  "mcp.blocks.schema.type": {
+    "en": "Block type, e.g. node.apify.run_actor",
+    "fr": "Type de bloc, par exemple node.apify.run_actor"
+  },
+  "mcp.blocks.schema.workspace": {
     "en": "Workspace id or name (default: active workspace)",
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },

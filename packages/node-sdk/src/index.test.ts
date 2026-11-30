@@ -257,3 +257,106 @@ test("options: declared in the manifest, run with the OAuth token through ctx.fe
   });
   await assert.rejects(bad.loadOptions("a", {}), /invalid options/);
 });
+
+test("schemas: declared in the manifest, loaded through the runtime and validated", async () => {
+  let seenAuth: string | null = null;
+  const node = defineNode({
+    id: "acme.actor",
+    auth: {
+      domains: ["api.acme.com"],
+      oauth: {
+        provider: "acme",
+        authorizeUrl: "https://acme.com/auth",
+        tokenUrl: "https://acme.com/token",
+        scopes: [],
+      },
+    },
+    inputs: z.object({
+      actor: z.string(),
+      input: z.record(z.string(), z.unknown()).optional(),
+    }),
+    outputs: z.object({}),
+    schemas: {
+      input: async (input, ctx) => {
+        const r = await ctx.fetch(`https://api.acme.com/${input.actor}`);
+        return (await r.json()) as Record<string, unknown>;
+      },
+    },
+    run: async () => ({}),
+  });
+  assert.deepEqual(node.manifest().schemas, ["input"]);
+  assert.equal(double.manifest().schemas, undefined);
+  const schema = {
+    type: "object",
+    properties: { url: { type: "string" } },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (req: Request) => {
+    seenAuth = req.headers.get("authorization");
+    return new Response(JSON.stringify(schema));
+  }) as typeof fetch;
+  try {
+    const run = connectorRuntime([node]);
+    assert.deepEqual(
+      await run(
+        {
+          __runbase: "schema",
+          node: "acme.actor",
+          field: "input",
+          input: { actor: "a1" },
+        },
+        { secrets: { __RUNBASE_OAUTH_TOKEN: "tok" } },
+      ),
+      schema,
+    );
+    await assert.rejects(
+      run(
+        { __runbase: "schema", node: "acme.actor", field: "actor", input: {} },
+        {},
+      ),
+      /no schema for "actor"/,
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(seenAuth, "Bearer tok");
+
+  // Properties alone count as an object schema; anything else is refused.
+  const of = (out: unknown) =>
+    defineNode({
+      id: "acme.dyn",
+      inputs: z.object({ cfg: z.object({}).loose() }),
+      outputs: z.object({}),
+      schemas: { cfg: async () => out as never },
+      run: async () => ({}),
+    });
+  assert.deepEqual(await of({ properties: {} }).loadSchema("cfg", {}), {
+    properties: {},
+  });
+  for (const bad of [null, [], { type: "string" }, { type: "array" }])
+    await assert.rejects(of(bad).loadSchema("cfg", {}), /invalid schema/);
+
+  // Only object inputs can have a schema loader.
+  assert.throws(
+    () =>
+      defineNode({
+        id: "acme.bad",
+        inputs: z.object({ s: z.string() }),
+        outputs: z.object({}),
+        schemas: { s: async () => ({ type: "object" }) },
+        run: async () => ({}),
+      }),
+    /schemas.s must be an object input/,
+  );
+  assert.throws(
+    () =>
+      defineNode({
+        id: "acme.bad",
+        inputs: z.object({}),
+        outputs: z.object({}),
+        schemas: { nope: async () => ({ type: "object" }) },
+        run: async () => ({}),
+      }),
+    /schemas.nope is not an input/,
+  );
+});
