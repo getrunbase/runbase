@@ -1,11 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  CALL_NEEDS_PUBLIC,
-  callArgs,
-  guardSdk,
-  publicRefusal,
-} from "./public-mode";
+import { callArgs, guardSdk, publicRefusal } from "./public-mode";
 
 const base = () => ({
   call: async (n: unknown, i: unknown) => ({ n, i }),
@@ -42,11 +37,14 @@ test("public mode: data hooks throw a clear error, call works", async () => {
   });
 });
 
-test("private mode: hooks work, call is refused", async () => {
+test("private mode: hooks and call both work", async () => {
   const sdk = guardSdk(base(), () => false);
   assert.equal(sdk.useQuery(), "rows");
   assert.deepEqual(sdk.useUser(), { id: "u1" });
-  await assert.rejects(sdk.call("double", {}), { message: CALL_NEEDS_PUBLIC });
+  assert.deepEqual(await sdk.call("double", { n: 2 }), {
+    n: "double",
+    i: { n: 2 },
+  });
 });
 
 test("mode is read at call time (known only after init)", () => {

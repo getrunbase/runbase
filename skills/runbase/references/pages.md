@@ -29,6 +29,7 @@ The page declares `permissions`; every SDK call is checked server-side against t
 ## Public pages (anonymous visitors)
 A published page can be opened to visitors without an account: page.publish `{ public: true }` (admin scope, closed by default) returns the URL once; `public: false` pauses it (kill switch, URL kept), `rotateToken: true` replaces the URL, `revokeToken: true` deletes it.
 - A visitor has no rights: no data hooks, no workflows, no AI. The page may only call functions saved with `public: true`, by name, through `call("<function>", input)`.
+- `call` also works when a signed-in member opens the page (draft or published), with the same checks, so one page serves both. In page.screenshot, a function that writes or uses secrets or domains is not run: `call` resolves with `{ simulated: true }`.
 - A public function needs an `inputSchema` (`type: "object"`, at least one property), validated server side before it runs. Set `additionalProperties: false`, `maxLength` on strings and bounds on numbers: treat every input as hostile.
 - Give it the narrowest permissions: read only the objects it needs, write only what the form creates, no secrets or domains unless required. Return only the fields the visitor should see, never whole records.
 - Public calls are rate-limited per IP, time-capped (10 s), audited, and workflows they start carry `untrusted: true` in their input: never feed it to an AI prompt or an http call without checks.

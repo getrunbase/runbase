@@ -377,3 +377,69 @@ test("public call: a writing function needs a valid Turnstile token", async () =
     setCaptchaVerifier(undefined);
   }
 });
+
+test("member call: same checks as a visitor, no captcha, member session", async () => {
+  const out = (await pub.memberCall(a, pageId, "double", { n: 4 })) as {
+    n: number;
+  };
+  assert.equal(out.n, 8);
+  // Secrets: no captcha for a signed-in member.
+  const s = (await pub.memberCall(a, pageId, "with-secret", { n: 1 })) as {
+    secrets: string[];
+  };
+  assert.deepEqual(s.secrets, ["MINE"]);
+  await rejects(
+    pub.memberCall(a, pageId, "private-fn", { n: 1 }),
+    "functions.notPublic",
+  );
+  await rejects(
+    pub.memberCall(a, pageId, "unlisted", { n: 1 }),
+    "functions.notPublic",
+  );
+  await rejects(
+    pub.memberCall(a, pageId, "double", { n: 1, extra: true }),
+    "functions.invalidInput",
+  );
+});
+
+test("member call: capture simulates functions with side effects only", async () => {
+  assert.deepEqual(
+    await pub.memberCall(
+      a,
+      pageId,
+      "with-secret",
+      { n: 1 },
+      { simulate: true },
+    ),
+    { simulated: true },
+  );
+  const out = (await pub.memberCall(
+    a,
+    pageId,
+    "double",
+    { n: 2 },
+    { simulate: true },
+  )) as {
+    n: number;
+  };
+  assert.equal(out.n, 4);
+});
+
+test("member call: the draft names its own functions", async () => {
+  const id = await page(a);
+  await sql`update pages set files = ${sql.json({ "index.tsx": `call("unlisted")` })}, has_draft = true where id = ${id}`;
+  await rejects(
+    pub.memberCall(a, id, "unlisted", { n: 1 }),
+    "functions.notPublic",
+  );
+  const out = (await pub.memberCall(
+    a,
+    id,
+    "unlisted",
+    { n: 1 },
+    { draft: true },
+  )) as {
+    leaked: boolean;
+  };
+  assert.equal(out.leaked, true);
+});

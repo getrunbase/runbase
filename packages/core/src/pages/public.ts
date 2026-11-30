@@ -126,6 +126,84 @@ async function setPublic(
   });
 }
 
+// Shared by visitor and member calls: the function must be public, its
+// input is validated against its schema (strict), it runs with its declared
+// secrets only, a capped timeout and a capped output size.
+async function runPageFunction(
+  ctx: TenantContext,
+  fnName: string,
+  input: unknown,
+  opts: {
+    visitor: boolean;
+    onDenied?: () => Error;
+    // Called after validation, right before execution (captcha, audit flag).
+    beforeRun?: (f: FunctionRow) => Promise<void>;
+    // Capture mode: a function with side effects is not run.
+    simulate?: boolean;
+  },
+): Promise<unknown> {
+  const f = await functionsService.get(ctx, fnName).catch((e: unknown) => {
+    if (
+      opts.onDenied &&
+      e instanceof AppError &&
+      e.code === "auth.accessDenied"
+    )
+      throw opts.onDenied();
+    throw e;
+  });
+  if (!f || !f.public) throw notCallable(fnName);
+  // Defense in depth: a public row without a usable schema never runs.
+  try {
+    assertPublicSchema(
+      f as FunctionRow & { inputSchema: Record<string, unknown> },
+    );
+  } catch {
+    throw notCallable(fnName);
+  }
+  const data = validateSchema(
+    strictSchema(f.inputSchema as Record<string, unknown>),
+    input ?? {},
+    "input",
+  );
+  if (opts.simulate && needsCaptcha(f)) return { simulated: true };
+  await opts.beforeRun?.(f);
+  await countRun(ctx);
+  const declared = (f.permissions as { secrets?: string[] }).secrets ?? [];
+  const all = declared.length ? await decryptAll(ctx) : {};
+  const secrets = Object.fromEntries(
+    declared.filter((n) => n in all).map((n) => [n, all[n]!]),
+  );
+  const r = await runLogged(ctx, f, data, {
+    source: "page",
+    secrets,
+    maxTimeoutMs: PUBLIC_MAX_TIMEOUT_MS,
+    visitor: opts.visitor,
+  });
+  if (inputBytes(r.output) > PUBLIC_MAX_OUTPUT_BYTES)
+    throw appError(
+      "pages.publicCallFailed",
+      "The request could not be completed",
+    );
+  return r.output;
+}
+
+// Checks shared by visitor and member calls before any lookup.
+function checkCallArgs(fnName: unknown, input: unknown): string {
+  if (typeof fnName !== "string" || !FN_NAME.test(fnName))
+    throw notCallable(String(fnName).slice(0, 64));
+  const size = inputBytes(input);
+  if (size > PUBLIC_MAX_INPUT_BYTES)
+    throw appError(
+      "pages.publicInputTooLarge",
+      "Input too large: {size} bytes (max {max})",
+      {
+        size: Number.isFinite(size) ? size : -1,
+        max: PUBLIC_MAX_INPUT_BYTES,
+      },
+    );
+  return fnName;
+}
+
 export const publicPagesService = {
   // Admin: opens the page to visitors. Returns the URL token when a new one
   // is generated (none yet, or `rotate`): it is shown once, only its hash is
@@ -231,18 +309,7 @@ export const publicPagesService = {
     meta: PublicCallMeta = {},
   ): Promise<unknown> => {
     if (typeof token !== "string" || !TOKEN.test(token)) throw unavailable();
-    if (typeof fnName !== "string" || !FN_NAME.test(fnName))
-      throw notCallable(String(fnName).slice(0, 64));
-    const size = inputBytes(input);
-    if (size > PUBLIC_MAX_INPUT_BYTES)
-      throw appError(
-        "pages.publicInputTooLarge",
-        "Input too large: {size} bytes (max {max})",
-        {
-          size: Number.isFinite(size) ? size : -1,
-          max: PUBLIC_MAX_INPUT_BYTES,
-        },
-      );
+    const name = checkCallArgs(fnName, input);
     const tokenHash = hashPublicToken(token);
     // Lookup by token outside RLS (owner role), like an API key: the
     // visitor context below re-checks it in every transaction.
@@ -268,8 +335,8 @@ export const publicPagesService = {
         ),
       )
       .limit(1);
-    if (!published || !pageCallsFunction(published.files, fnName))
-      throw notCallable(fnName);
+    if (!published || !pageCallsFunction(published.files, name))
+      throw notCallable(name);
     const ctx: TenantContext = {
       organizationId: page.organizationId,
       workspaceId: page.workspaceId,
@@ -282,47 +349,17 @@ export const publicPagesService = {
     let executed = false;
     let error: string | undefined;
     try {
-      const f = await functionsService.get(ctx, fnName).catch((e: unknown) => {
-        // Page closed between the lookup and this transaction.
-        if (e instanceof AppError && e.code === "auth.accessDenied")
-          throw unavailable();
-        throw e;
-      });
-      if (!f || !f.public) throw notCallable(fnName);
-      // Defense in depth: a public row without a usable schema never runs.
-      try {
-        assertPublicSchema(
-          f as FunctionRow & { inputSchema: Record<string, unknown> },
-        );
-      } catch {
-        throw notCallable(fnName);
-      }
-      const data = validateSchema(
-        strictSchema(f.inputSchema as Record<string, unknown>),
-        input ?? {},
-        "input",
-      );
-      if (needsCaptcha(f)) await assertCaptcha(meta.captcha, meta.ip);
-      executed = true;
-      await countRun(ctx);
-      const declared = (f.permissions as { secrets?: string[] }).secrets ?? [];
-      const all = declared.length ? await decryptAll(ctx) : {};
-      const secrets = Object.fromEntries(
-        declared.filter((n) => n in all).map((n) => [n, all[n]!]),
-      );
-      const r = await runLogged(ctx, f, data, {
-        source: "page",
-        secrets,
-        maxTimeoutMs: PUBLIC_MAX_TIMEOUT_MS,
+      const output = await runPageFunction(ctx, name, input, {
         visitor: true,
+        // Page closed between the lookup and this transaction.
+        onDenied: unavailable,
+        beforeRun: async (f) => {
+          if (needsCaptcha(f)) await assertCaptcha(meta.captcha, meta.ip);
+          executed = true;
+        },
       });
-      if (inputBytes(r.output) > PUBLIC_MAX_OUTPUT_BYTES)
-        throw appError(
-          "pages.publicCallFailed",
-          "The request could not be completed",
-        );
       ok = true;
-      return r.output;
+      return output;
     } catch (e) {
       error = e instanceof AppError ? e.code : "functions.failed";
       throw e;
@@ -335,7 +372,7 @@ export const publicPagesService = {
             "page.public_call",
             { type: "page", id: page.id },
             {
-              function: fnName,
+              function: name,
               ok,
               ...(error && { error }),
               ...(meta.ip && { ip: meta.ip }),
@@ -343,6 +380,28 @@ export const publicPagesService = {
           ),
         ).catch(() => {});
     }
+  },
+  // Member call: `call("functionName", input)` from a page opened by a
+  // signed-in member (/p/<slug>). Same checks as a visitor call (function
+  // public, named by the version shown, draft or published, input schema,
+  // output cap) under the member's own session: no captcha, no visitor rate
+  // limit. `simulate` (capture): functions with side effects are not run.
+  memberCall: async (
+    ctx: TenantContext,
+    pageId: string,
+    fnName: unknown,
+    input: unknown,
+    opts: { draft?: boolean; simulate?: boolean } = {},
+  ): Promise<unknown> => {
+    const name = checkCallArgs(fnName, input);
+    const page = await pagesService.get(ctx, pageId, { draft: opts.draft });
+    if (!page)
+      throw appError("pages.notFound", "Page not found: {id}", { id: pageId });
+    if (!pageCallsFunction(page.files, name)) throw notCallable(name);
+    return runPageFunction(ctx, name, input, {
+      visitor: false,
+      simulate: opts.simulate,
+    });
   },
   // Visitor page shell: the page name (tab title), or null for any closed
   // page, so the route answers a real 404.

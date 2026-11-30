@@ -344,6 +344,8 @@ export const mcpTools: {
     // never returned by MCP.
     token: null,
     call: null,
+    // Called by the member page iframe (server action), not by an agent.
+    memberCall: null,
     bundle: null,
     info: null,
   },

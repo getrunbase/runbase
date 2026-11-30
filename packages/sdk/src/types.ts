@@ -120,10 +120,13 @@ export type User = { id: string; name?: string; email?: string } | null;
 
 export interface RunbaseSdk {
   /**
-   * Public pages only: runs the workspace function `name` (marked public, with
-   * an input schema validated server side) and resolves with its output. On a
-   * public page every data hook (useQuery, useMutation, useRun, useAI, ...)
-   * throws; outside a public page `call` rejects.
+   * Runs the workspace function `name` (marked public, named as a string
+   * literal in the page code, with an input schema validated server side) and
+   * resolves with its output. Works for visitors of a public page and for
+   * signed-in members (same checks, member session, no captcha). On a public
+   * page every data hook (useQuery, useMutation, useRun, useAI, ...) throws.
+   * In a capture (page.screenshot), a function with side effects is not run
+   * and resolves with `{ simulated: true }`.
    */
   call<T = unknown>(name: string, input?: unknown): Promise<T>;
   useQuery<D = Fields>(args: QueryArgs): QueryResult<Row<D>>;
