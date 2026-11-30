@@ -99,6 +99,13 @@
       "when": 1796059789356,
       "tag": "0013_function_logs_untrusted",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796074225037,
+      "tag": "0014_public_token_sealed",
+      "breakpoints": true
     }
   ]
 }

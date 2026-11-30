@@ -94,6 +94,9 @@ export const pages = pgTable(
     // per-site kill switch, both required for a visitor call.
     publicEnabled: boolean("public_enabled").notNull().default(false),
     publicTokenHash: text("public_token_hash"),
+    // The same token sealed with SECRETS_MASTER_KEY, so admins can copy the
+    // URL again. Null for tokens issued before it existed (rotate to get one).
+    publicTokenSealed: text("public_token_sealed"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },

@@ -340,6 +340,9 @@ export const mcpTools: {
     disable: "page.publish",
     revoke: "page.publish",
     status: "page.publish",
+    // Excluded: the URL token is shown again in the web app only (admins),
+    // never returned by MCP.
+    token: null,
     call: null,
     bundle: null,
     info: null,

@@ -23,6 +23,7 @@ import {
 import { validateSchema } from "../functions/sandbox";
 import { countRun } from "../quotas";
 import { decryptAll } from "../secrets";
+import { envMasterKey } from "../secrets/crypto";
 import { withTenant, type TenantContext } from "../tenant";
 import { isUuid } from "../lib/uuid";
 import { pagesService } from "./index";
@@ -40,6 +41,13 @@ const FN_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export const hashPublicToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
+
+// The URL token sealed with the master key (AES-256-GCM), so admins can copy
+// the URL again. The hash stays the lookup key.
+export const sealPublicToken = (token: string) =>
+  envMasterKey.wrap(Buffer.from(token, "utf8"));
+export const openPublicToken = async (sealed: string) =>
+  (await envMasterKey.unwrap(sealed)).toString("utf8");
 
 // Same error whatever the cause (unknown, revoked, disabled, unpublished
 // page): a visitor learns nothing about the site's state.
@@ -88,7 +96,11 @@ const strictSchema = (s: Record<string, unknown>) =>
 async function setPublic(
   ctx: TenantContext,
   id: string,
-  values: { publicEnabled: boolean; publicTokenHash?: string | null },
+  values: {
+    publicEnabled: boolean;
+    publicTokenHash?: string | null;
+    publicTokenSealed?: string | null;
+  },
   action: string,
 ) {
   await requireScope(ctx, "admin");
@@ -117,7 +129,8 @@ async function setPublic(
 export const publicPagesService = {
   // Admin: opens the page to visitors. Returns the URL token when a new one
   // is generated (none yet, or `rotate`): it is shown once, only its hash is
-  // stored. Refused on a page never published.
+  // stored hashed (lookup) and sealed (admin copy, see `token`). Refused on a
+  // page never published.
   enable: async (
     ctx: TenantContext,
     id: string,
@@ -138,7 +151,10 @@ export const publicPagesService = {
       id,
       {
         publicEnabled: true,
-        ...(token && { publicTokenHash: hashPublicToken(token) }),
+        ...(token && {
+          publicTokenHash: hashPublicToken(token),
+          publicTokenSealed: await sealPublicToken(token),
+        }),
       },
       "page.public_enable",
     );
@@ -153,9 +169,30 @@ export const publicPagesService = {
     await setPublic(
       ctx,
       id,
-      { publicEnabled: false, publicTokenHash: null },
+      { publicEnabled: false, publicTokenHash: null, publicTokenSealed: null },
       "page.public_revoke",
     );
+  },
+  // Admin: the current URL token, to copy the URL again. null when the page
+  // has no token, or one issued before tokens were sealed (rotate to get one).
+  token: async (ctx: TenantContext, id: string): Promise<string | null> => {
+    await requireScope(ctx, "admin");
+    if (!isUuid(id))
+      throw appError("pages.notFound", "Page not found: {id}", { id });
+    const [p] = await withTenant(ctx, (tx) =>
+      tx
+        .select({
+          hash: pages.publicTokenHash,
+          sealed: pages.publicTokenSealed,
+        })
+        .from(pages)
+        .where(and(eq(pages.id, id), eq(pages.workspaceId, ctx.workspaceId))),
+    );
+    if (!p) throw appError("pages.notFound", "Page not found: {id}", { id });
+    if (!p.hash || !p.sealed) return null;
+    const token = await openPublicToken(p.sealed);
+    // A sealed value out of sync with the hash is never handed out.
+    return hashPublicToken(token) === p.hash ? token : null;
   },
   status: async (ctx: TenantContext, id: string) => {
     await requireScope(ctx, "read");
@@ -288,20 +325,20 @@ export const publicPagesService = {
       throw e;
     } finally {
       if (executed)
-      await withTenant(ctx, (tx) =>
-        audit(
-          tx,
-          ctx,
-          "page.public_call",
-          { type: "page", id: page.id },
-          {
-            function: fnName,
-            ok,
-            ...(error && { error }),
-            ...(meta.ip && { ip: meta.ip }),
-          },
-        ),
-      ).catch(() => {});
+        await withTenant(ctx, (tx) =>
+          audit(
+            tx,
+            ctx,
+            "page.public_call",
+            { type: "page", id: page.id },
+            {
+              function: fnName,
+              ok,
+              ...(error && { error }),
+              ...(meta.ip && { ip: meta.ip }),
+            },
+          ),
+        ).catch(() => {});
     }
   },
   // Visitor page shell: the page name (tab title), or null for any closed

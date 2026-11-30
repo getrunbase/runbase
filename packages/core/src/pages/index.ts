@@ -224,14 +224,21 @@ const sourcesMatch = (p: Sources & { sourcesHash?: string | null }) =>
     ),
   );
 
-// Rows returned to callers: the compiled output stays server side.
-function strip<T extends Partial<Compiled>>(row: T) {
+// Public URL token columns: never returned by page reads (MCP page.get
+// included); admins get the URL through publicPagesService.url.
+type PublicSecret = { publicTokenHash: unknown; publicTokenSealed: unknown };
+
+// Rows returned to callers: the compiled output and the public token stay
+// server side.
+function strip<T extends Partial<Compiled & PublicSecret>>(row: T) {
   const rest = { ...row };
   delete rest.bundle;
   delete rest.bundleMap;
   delete rest.bundleKey;
   delete rest.bundleErrors;
-  return rest as Omit<T, keyof Compiled>;
+  delete rest.publicTokenHash;
+  delete rest.publicTokenSealed;
+  return rest as Omit<T, keyof Compiled | keyof PublicSecret>;
 }
 
 async function version(tx: Tx, pageId: string, v: number) {

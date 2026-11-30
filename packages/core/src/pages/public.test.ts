@@ -11,7 +11,9 @@ import { secretsService } from "../secrets";
 import { markUntrusted } from "../runs/service";
 import {
   hashPublicToken,
+  openPublicToken,
   pageCallsFunction,
+  sealPublicToken,
   PUBLIC_MAX_INPUT_BYTES,
   publicPagesService as pub,
 } from "./public";
@@ -136,7 +138,12 @@ test("public call: secrets need a captcha, never reach the visitor input", async
       pub.call(token, "with-secret", { n: 1 }),
       "pages.captchaRequired",
     );
-    const out = await pub.call(token, "with-secret", { n: 1 }, { captcha: "ok" });
+    const out = await pub.call(
+      token,
+      "with-secret",
+      { n: 1 },
+      { captcha: "ok" },
+    );
     // Only the function's declared secret, and no legacy input.secrets.
     assert.deepEqual(out, { secrets: ["MINE"], legacy: false });
   } finally {
@@ -226,6 +233,64 @@ test("revoked token: refused, the new token works", async () => {
     4,
   );
   token = fresh;
+});
+
+test("sealed token: round trip through the master key, no plain text", async () => {
+  const sealed = await sealPublicToken(token);
+  assert.ok(!sealed.includes(token));
+  assert.equal(await openPublicToken(sealed), token);
+});
+
+test("token: admin gets the current URL token back, rotate and revoke follow", async () => {
+  assert.equal(await pub.token(a, pageId), token);
+  const [row] =
+    await sql`select public_token_sealed from pages where id = ${pageId}`;
+  assert.ok(
+    row!.public_token_sealed && !row!.public_token_sealed.includes(token),
+  );
+  // Non-admin (write scope) is refused.
+  await rejects(
+    pub.token(
+      {
+        ...a,
+        actor: {
+          userId: (a.actor as { userId: string }).userId,
+          scopes: ["write"],
+        },
+      },
+      pageId,
+    ),
+    "apiKeys.scopeRequired",
+  );
+  const rotated = (await pub.enable(a, pageId, { rotate: true })).token!;
+  assert.notEqual(rotated, token);
+  assert.equal(await pub.token(a, pageId), rotated);
+  token = rotated;
+  // Kill switch keeps the token.
+  await pub.disable(a, pageId);
+  assert.equal(await pub.token(a, pageId), token);
+  await pub.enable(a, pageId);
+  // Page reads never return the token columns.
+  const { pagesService } = await import("./index");
+  const got = (await pagesService.get(a, pageId)) as Record<string, unknown>;
+  assert.ok(!("publicTokenSealed" in got) && !("publicTokenHash" in got));
+  // Legacy token (hash only): nothing to hand out.
+  await sql`update pages set public_token_sealed = null where id = ${pageId}`;
+  assert.equal(await pub.token(a, pageId), null);
+  const back = await sealPublicToken(token);
+  await sql`update pages set public_token_sealed = ${back} where id = ${pageId}`;
+});
+
+test("token: revoke clears the sealed token", async () => {
+  const b = await owner("PUB-TOKEN");
+  const id = await page(b);
+  await pub.enable(b, id);
+  await pub.revoke(b, id);
+  const [row] =
+    await sql`select public_token_hash, public_token_sealed from pages where id = ${id}`;
+  assert.equal(row!.public_token_hash, null);
+  assert.equal(row!.public_token_sealed, null);
+  assert.equal(await pub.token(b, id), null);
 });
 
 test("visitor context: rechecked per transaction, short statement_timeout", async () => {
