@@ -177,6 +177,39 @@ test("options: typed text returns matching own actors first, then the Store", as
   );
 });
 
+test("options: an exact actor id resolves that actor first", async () => {
+  const urls: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const url = String(input);
+    urls.push(url);
+    const actor = {
+      username: "compass",
+      name: "crawler-google-places",
+      title: "Google Maps Scraper",
+    };
+    const body = url.endsWith("/acts/compass~crawler-google-places")
+      ? { data: actor }
+      : { data: { items: [] } };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  const opts = await runActor.loadOptions(
+    "actorId",
+    { [OPTIONS_QUERY]: "compass~crawler-google-places" },
+    { fetch, apiKey: TOKEN },
+  );
+  assert.deepEqual(opts, [
+    {
+      value: "compass~crawler-google-places",
+      label: "Google Maps Scraper (compass/crawler-google-places)",
+    },
+  ]);
+  assert.ok(
+    urls.includes(
+      "https://api.apify.com/v2/acts/compass~crawler-google-places",
+    ),
+  );
+});
+
 test("errors: Apify message surfaced, token redacted", async () => {
   const { fetch } = mock(404, {
     error: {

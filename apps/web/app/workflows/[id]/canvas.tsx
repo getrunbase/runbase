@@ -202,6 +202,7 @@ export function WorkflowCanvas({
   onAddEntry,
   onRemoveEntry,
   onMove,
+  onRemove,
   path,
 }: {
   definition: Definition;
@@ -218,6 +219,8 @@ export function WorkflowCanvas({
   onRemoveEntry?: (target: string) => void;
   // End of a node drag: position saved in the definition.
   onMove?: (id: string, pos: { x: number; y: number }) => void;
+  // Delete or Backspace on selected steps: removes them and their links.
+  onRemove?: (ids: string[]) => void;
   // Path taken by a run: [stepId, branch] in order.
   path?: [string, string | null][];
 }) {
@@ -246,6 +249,7 @@ export function WorkflowCanvas({
         trigger: true,
         selected: selected === "trigger",
       },
+      deletable: false,
     },
     ...definition.steps.map((s) => {
       const block = blocks.find((b) => b.type === s.type);
@@ -265,7 +269,7 @@ export function WorkflowCanvas({
           unlinked: loose.has(s.id),
           selected: selected === s.id || visited.has(s.id),
         },
-        deletable: false,
+        deletable: !readOnly,
       };
     }),
   ];
@@ -332,15 +336,20 @@ export function WorkflowCanvas({
         else if (c.sourceHandle)
           onConnect?.(c.source, c.sourceHandle, c.target);
       }}
-      // Link selected on click, deleted with Delete or Backspace.
-      onEdgesDelete={(es) =>
-        es.forEach((e) =>
+      // Selected steps and links, deleted with Delete or Backspace. One
+      // handler for both: removing a step already drops all of its links.
+      onDelete={({ nodes: ns, edges: es }) => {
+        const gone = ns.map((n) => n.id);
+        if (gone.length) onRemove?.(gone);
+        es.filter(
+          (e) => !gone.includes(e.source) && !gone.includes(e.target),
+        ).forEach((e) =>
           e.source === "trigger"
             ? onRemoveEntry?.(e.target)
             : e.sourceHandle &&
               onDisconnect?.(e.source, e.sourceHandle, e.target),
-        )
-      }
+        );
+      }}
       deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
       ariaLabelConfig={ariaConfig(t)}
       // Board edges: 1.5px edge stroke, no label (it is on the node).

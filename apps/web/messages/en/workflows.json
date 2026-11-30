@@ -584,7 +584,9 @@
     "rowsJson": "Rows (JSON)",
     "rowsJsonHelp": "To add several rows or a list from a previous step: an array of objects keyed by column name.",
     "apiKeyPlaceholder": "Choose the secret holding the key",
-    "apiKeyNeeded": "Choose the {label} first to load this field."
+    "apiKeyNeeded": "Choose the {label} first to load this field.",
+    "descriptionMore": "Show more",
+    "descriptionLess": "Show less"
   },
   "pickers": {
     "chooseObject": "Choose a table",

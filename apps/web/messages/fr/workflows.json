@@ -584,7 +584,9 @@
     "rowsJson": "Lignes (JSON)",
     "rowsJsonHelp": "Pour ajouter plusieurs lignes ou une liste d’une étape précédente : un tableau d’objets indexés par nom de colonne.",
     "apiKeyPlaceholder": "Choisir le secret qui contient la clé",
-    "apiKeyNeeded": "Choisissez d'abord la clé API ({label}) pour charger ce champ."
+    "apiKeyNeeded": "Choisissez d'abord la clé API ({label}) pour charger ce champ.",
+    "descriptionMore": "Voir plus",
+    "descriptionLess": "Voir moins"
   },
   "pickers": {
     "chooseObject": "Choisir une table",

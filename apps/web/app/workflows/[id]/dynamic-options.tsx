@@ -125,7 +125,22 @@ export function OptionsSelect({
     enabled,
     q,
   );
-  const label = options.find((o) => o.value === value)?.label ?? value;
+  // Stored value missing from the default list (e.g. a catalog item found by
+  // search): ask the loader for it by value, so the trigger shows its label
+  // after a reload. The raw value stays the fallback.
+  const found = options.some((o) => o.value === value);
+  const lookup = useOptions(
+    type,
+    field,
+    input,
+    deps,
+    enabled !== false && !!value && !loading && !error && !found,
+    value ?? "",
+  );
+  const label =
+    options.find((o) => o.value === value)?.label ??
+    lookup.options.find((o) => o.value === value)?.label ??
+    value;
   return (
     <div className="space-y-1">
       <Popover
