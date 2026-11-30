@@ -2,7 +2,11 @@
 // Requires DATABASE_URL and REDIS_URL.
 import assert from "node:assert/strict";
 import postgres from "postgres";
-import type { McpPrincipal, TenantContext } from "@getrunbase/core/tenant";
+import type {
+  Actor,
+  McpPrincipal,
+  TenantContext,
+} from "@getrunbase/core/tenant";
 import { serveMcp } from "./server";
 
 export const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
@@ -23,17 +27,19 @@ export async function owner(): Promise<TenantContext> {
 }
 
 // MCP principal of a context: the user (or the key) limited to its default workspace.
-const principal = (ctx: TenantContext | McpPrincipal): McpPrincipal =>
-  "key" in ctx
-    ? ctx
-    : "userId" in ctx.actor
-      ? { key: `user:${ctx.actor.userId}:test`, actor: ctx.actor }
-      : {
-          key: `key:${ctx.actor.apiKeyId}`,
-          actor: ctx.actor,
-          allowed: [ctx.workspaceId],
-          organizationId: ctx.organizationId,
-        };
+// MCP contexts are never visitors (#203).
+const principal = (ctx: TenantContext | McpPrincipal): McpPrincipal => {
+  if ("key" in ctx) return ctx;
+  const actor = ctx.actor as Actor;
+  return "userId" in actor
+    ? { key: `user:${actor.userId}:test`, actor }
+    : {
+        key: `key:${actor.apiKeyId}`,
+        actor,
+        allowed: [ctx.workspaceId],
+        organizationId: ctx.organizationId,
+      };
+};
 
 // Raw call: returns the MCP result, errors included. The context workspace is
 // passed as a header (like x-workspace-id).

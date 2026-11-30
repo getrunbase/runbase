@@ -51,6 +51,7 @@ export function createSandboxServer(token: string): Server {
       execLocal(job.f, job.input, {
         secrets: job.secrets,
         test: job.test,
+        legacySecrets: job.legacySecrets,
         timeoutMs: job.timeoutMs,
         memoryMb: job.memoryMb,
         host,

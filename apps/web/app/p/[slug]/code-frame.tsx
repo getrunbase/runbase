@@ -1,5 +1,5 @@
 "use client";
-// `code` block: renders a code component in <iframe sandbox="allow-scripts">
+// `code` block: renders a code component in <iframe sandbox="allow-scripts allow-forms">
 // (without allow-same-origin: opaque origin, no access to the app DOM, cookies or
 // storage; runtime CSP: no fetch and no external resource, but
 // self-navigation is still possible, see code-runtime.ts). The bundle and props
@@ -56,9 +56,14 @@ export type CodeHost = {
   live?: (fn: (objects: string[] | "*") => void) => () => void;
   // Full page: fills the rest of the screen and keys relayed to the iframe.
   screen?: boolean;
+  // Public page (#203): the runtime refuses the data SDK, only `call` works.
+  public?: boolean;
 };
 
 const TIMEOUT_MS = 10_000;
+// Public pages (#203): a call may wait for the visitor to solve an
+// interactive Turnstile challenge before it reaches the server.
+const PUBLIC_TIMEOUT_MS = 120_000;
 const BUNDLE_TIMEOUT_MS = 30_000;
 const MAX_REPORTS_PER_SEC = 5;
 const stackOf = (s: unknown) =>
@@ -218,6 +223,7 @@ export function CodeFrame({
         css,
         params: readParams(id),
         locale: localeRef.current,
+        ...(hostRef.current?.public && { public: true }),
       });
     };
     // Timed out: an error banner rather than an endless spinner.
@@ -314,9 +320,11 @@ export function CodeFrame({
             error: errorText(limited, localeRef.current),
           });
         try {
+          const ms = hostRef.current!.public ? PUBLIC_TIMEOUT_MS : TIMEOUT_MS;
           const result = await withTimeout(
             hostRef.current!.call(id, { method: m.method, args: m.args }),
-            tRef.current("timeout", { ms: TIMEOUT_MS }),
+            tRef.current("timeout", { ms }),
+            ms,
           );
           send.current({ type: "result", id: m.id, result });
         } catch (x) {
@@ -414,7 +422,10 @@ export function CodeFrame({
       <iframe
         ref={frame}
         src={runtimeSrc()}
-        sandbox="allow-scripts"
+        // allow-forms: without it the browser drops the submit event, so
+        // `<form onSubmit>` never runs. The runtime cancels the native
+        // submission (no navigation, nothing sent) after React handles it.
+        sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
         title={id}
         // Full page: fills the space left by its container (flex-1)

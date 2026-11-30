@@ -16,6 +16,10 @@ const IP_KEYS = {
   ingest: "IP_RATE_INGEST",
   auth: "IP_RATE_AUTH",
   mcp: "IP_RATE_MCP",
+  // Public page gateway (/api/public/call), limited in its route handler.
+  public: "IP_RATE_PUBLIC",
+  // Same gateway, per public page (URL token) across all IPs.
+  publicPage: "IP_RATE_PUBLIC_PAGE",
 } as const;
 export type IpBucket = keyof typeof IP_KEYS;
 const ipLimit = (b: IpBucket) => env()[IP_KEYS[b]];
@@ -45,6 +49,20 @@ export function clientIp(
   return list[Math.max(list.length - Math.max(hops, 1), 0)] ?? "unknown";
 }
 
+// Rate-limit key of an address: an IPv6 client usually owns a whole /64,
+// so its first four groups form one bucket (no rotation inside the prefix).
+export function ipKey(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? h
+      : [...h, ...Array<string>(Math.max(8 - h.length - t.length, 0)).fill("0"), ...t];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 let redis: Redis | undefined;
 const connection = () =>
   (redis ??= new Redis(env().REDIS_URL, {
@@ -62,11 +80,14 @@ export async function ipRateLimit(
   bucket: IpBucket,
   ip: string,
   now = Date.now(),
+  // Refuse (retry in 60 s) instead of letting through when Redis is down:
+  // for anonymous routes where the limit is the main defense.
+  failClosed = false,
 ): Promise<{ ok: true } | { ok: false; retryAfter: number }> {
   const max = ipLimit(bucket);
   const win = Math.floor(now / WINDOW_MS);
   const elapsed = (now % WINDOW_MS) / WINDOW_MS;
-  const key = (w: number) => `rl:ip:${bucket}:${ip}:${w}`;
+  const key = (w: number) => `rl:ip:${bucket}:${ipKey(ip)}:${w}`;
   try {
     const r = connection();
     const [cur, prev] = (await r.mget(key(win), key(win - 1))).map(Number);
@@ -83,7 +104,7 @@ export async function ipRateLimit(
     return { ok: true };
   } catch (e) {
     warnFailOpen(e, now);
-    return { ok: true };
+    return failClosed ? { ok: false, retryAfter: 60 } : { ok: true };
   }
 }
 

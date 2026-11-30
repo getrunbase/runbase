@@ -1,3 +1,4 @@
+import { PUBLIC_REQUEST_HEADER } from "@/lib/public-page-url";
 import { NextResponse, type NextRequest } from "next/server";
 import { bucketOf, guardPublicRoute } from "@/lib/request-limits";
 import {
@@ -50,8 +51,65 @@ function withAttribution(req: NextRequest, res: Response) {
   return res;
 }
 
+// Public pages (#203): /public/<token> and their gateway are anonymous. The
+// session cookie is removed from the request before any handler or layout
+// runs, so nothing downstream can read it; only the locale cookie is kept.
+const isPublicPath = (pathname: string) =>
+  pathname.startsWith("/public/") || pathname.startsWith("/api/public/");
+
+// Public page shell (/public/<token>, not its bundle): a closed, revoked or
+// unknown page answers a real 404. The page itself also calls notFound(),
+// but the root loading boundary starts streaming first, so its status
+// would stay 200. Rewritten here, before any rendering, to a path that
+// matches no route: Next renders the root not-found page with a 404 status.
+export const CLOSED_PUBLIC_PAGE = "/public/closed/not-found";
+const PUBLIC_PAGE = /^\/public\/([^/]+)\/?$/;
+const PUBLIC_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
+async function publicPageOpen(pathname: string) {
+  const token = PUBLIC_PAGE.exec(pathname)?.[1];
+  if (token === undefined) return true;
+  if (!PUBLIC_TOKEN.test(token)) return false;
+  // Loaded only here: the database client stays out of other requests.
+  const { publicPagesService } = await import("@getrunbase/core/pages/public");
+  return (await publicPagesService.info(token)) !== null;
+}
+
+async function anonymous(req: NextRequest) {
+  const headers = new Headers(req.headers);
+  const locale = req.cookies.get("NEXT_LOCALE")?.value;
+  headers.delete("cookie");
+  if (locale)
+    headers.set("cookie", `NEXT_LOCALE=${encodeURIComponent(locale)}`);
+  // Read by the root layout: no third-party head scripts (analytics) on a
+  // public page, whose URL holds the access token.
+  headers.set(PUBLIC_REQUEST_HEADER, "1");
+  const res = (await publicPageOpen(req.nextUrl.pathname))
+    ? NextResponse.next({ request: { headers } })
+    : NextResponse.rewrite(new URL(CLOSED_PUBLIC_PAGE, req.url), {
+        request: { headers },
+      });
+  // Not framable by other sites (clickjacking of a public form).
+  res.headers.set("X-Frame-Options", "DENY");
+  res.headers.set("Content-Security-Policy", publicCsp(req.nextUrl.pathname));
+  return res;
+}
+
+// CSP of public pages: scripts only from the app itself and from Cloudflare
+// Turnstile (the captcha widget, loaded by the host frame when configured).
+// Next inline bootstrap scripts need 'unsafe-inline'; dev also needs eval.
+// The gateway (/api/public) returns JSON only: framing rule alone.
+export function publicCsp(pathname: string) {
+  if (pathname.startsWith("/api/")) return "frame-ancestors 'none'";
+  const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  return [
+    "frame-ancestors 'none'",
+    `script-src 'self' 'unsafe-inline'${dev} https://challenges.cloudflare.com`,
+  ].join("; ");
+}
+
 async function route(req: NextRequest): Promise<Response> {
   const { pathname, search } = req.nextUrl;
+  if (isPublicPath(pathname)) return anonymous(req);
   if (pathname.startsWith("/api/"))
     return (await guardApi(req)) ?? NextResponse.next();
   if (
@@ -79,6 +137,7 @@ export const config = {
     "/api/auth/:path*",
     "/api/mcp",
     "/api/mcp/:path*",
+    "/api/public/:path*",
     "/((?!api/|_next/|c/|\\.well-known/|favicon\\.ico|robots\\.txt|opengraph-image|.*\\.[a-z0-9]+$).*)",
   ],
 };

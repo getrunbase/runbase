@@ -224,14 +224,21 @@ const sourcesMatch = (p: Sources & { sourcesHash?: string | null }) =>
     ),
   );
 
-// Rows returned to callers: the compiled output stays server side.
-function strip<T extends Partial<Compiled>>(row: T) {
+// Public URL token columns: never returned by page reads (MCP page.get
+// included); admins get the URL through publicPagesService.token.
+type PublicSecret = { publicTokenHash: unknown; publicTokenSealed: unknown };
+
+// Rows returned to callers: the compiled output and the public token stay
+// server side.
+function strip<T extends Partial<Compiled & PublicSecret>>(row: T) {
   const rest = { ...row };
   delete rest.bundle;
   delete rest.bundleMap;
   delete rest.bundleKey;
   delete rest.bundleErrors;
-  return rest as Omit<T, keyof Compiled>;
+  delete rest.publicTokenHash;
+  delete rest.publicTokenSealed;
+  return rest as Omit<T, keyof Compiled | keyof PublicSecret>;
 }
 
 async function version(tx: Tx, pageId: string, v: number) {
@@ -696,6 +703,17 @@ export const pagesService = {
     await requireScope(ctx, "write");
     const before = await withTenant(ctx, (tx) => load(tx, ctx, id));
     if (!before) return null;
+    // A public page (#203) goes live for anonymous visitors on publish:
+    // only an admin, who opened it, may change what it serves.
+    if (before.hasDraft) {
+      const [pub] = await withTenant(ctx, (tx) =>
+        tx
+          .select({ enabled: pages.publicEnabled })
+          .from(pages)
+          .where(eq(pages.id, id)),
+      );
+      if (pub?.enabled) await requireScope(ctx, "admin");
+    }
     if (!before.hasDraft) return strip(before);
     let src = before;
     // Compiled outside the transaction: no row lock held while compiling.

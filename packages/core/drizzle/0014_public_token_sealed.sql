@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "public_token_sealed" text;

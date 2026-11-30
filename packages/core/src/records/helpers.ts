@@ -34,7 +34,11 @@ const STAMPS: Field["type"][] = [
 
 // Author of a write (created_by field): user or API key.
 const actorOf = (ctx: TenantContext) =>
-  "userId" in ctx.actor ? ctx.actor.userId : `api_key:${ctx.actor.apiKeyId}`;
+  "userId" in ctx.actor
+    ? ctx.actor.userId
+    : "apiKeyId" in ctx.actor
+      ? `api_key:${ctx.actor.apiKeyId}`
+      : `visitor:${ctx.actor.visitor.pageId}`;
 
 // Computed fields of a modified existing record: formulas recomputed, then
 // updated_at set only if something changed.

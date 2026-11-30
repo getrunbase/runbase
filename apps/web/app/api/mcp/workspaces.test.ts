@@ -2,7 +2,11 @@
 // Requires DATABASE_URL and REDIS_URL.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { accessibleWorkspaces, type McpPrincipal } from "@getrunbase/core/tenant";
+import {
+  accessibleWorkspaces,
+  type Actor,
+  type McpPrincipal,
+} from "@getrunbase/core/tenant";
 import { client, owner, raw, sql } from "./test-client";
 
 after(() => setImmediate(() => process.exit(0)));
@@ -14,7 +18,7 @@ test("OAuth token: several workspaces, default, parameter, refusal outside the o
   const other = await owner();
   const p: McpPrincipal = {
     key: `user:${(o.actor as { userId: string }).userId}:cli`,
-    actor: { ...o.actor, scopes: ["read", "write", "admin"] },
+    actor: { ...(o.actor as Actor), scopes: ["read", "write", "admin"] },
     session: "oauth-1",
   };
   const call = client(p);
@@ -83,7 +87,7 @@ test("x-workspace-id header: fallback only without a client default", async () =
     await sql`insert into workspaces (organization_id, name) values (${o.organizationId}, 'B') returning id`;
   const p: McpPrincipal = {
     key: `user:${(o.actor as { userId: string }).userId}:hdr`,
-    actor: { ...o.actor, scopes: ["read", "write", "admin"] },
+    actor: { ...(o.actor as Actor), scopes: ["read", "write", "admin"] },
     // Session-scoped default: sessionless writes ignore the default.
     session: "hdr",
   };
@@ -111,7 +115,7 @@ test("rename/delete target the workspace id, even in another organization", asyn
     await sql`insert into workspaces (organization_id, name) values (${other.organizationId}, 'X') returning id`;
   const call = client({
     key: `user:${uid}:cross`,
-    actor: { ...o.actor, scopes: ["read", "write", "admin"] },
+    actor: { ...(o.actor as Actor), scopes: ["read", "write", "admin"] },
   });
   await call("workspaces.rename", { id: x!.id, name: "Renommé" });
   const [row] = await sql`select name from workspaces where id = ${x!.id}`;
@@ -129,7 +133,7 @@ test("workspace parameter on every tool, required args kept", async () => {
     await sql`insert into workspaces (organization_id, name) values (${o.organizationId}, 'B') returning id`;
   const p: McpPrincipal = {
     key: `user:${(o.actor as { userId: string }).userId}:par`,
-    actor: { ...o.actor, scopes: ["read", "write", "admin"] },
+    actor: { ...(o.actor as Actor), scopes: ["read", "write", "admin"] },
   };
   const tools = await raw(p).list();
   const missing = tools
@@ -194,7 +198,7 @@ test("members through MCP; an end user has no MCP access", async () => {
   const o = await owner();
   const admin = {
     ...o,
-    actor: { ...o.actor, scopes: ["read", "write", "admin"] },
+    actor: { ...(o.actor as Actor), scopes: ["read", "write", "admin"] },
   } as typeof o;
   const call = client(admin);
   const email = `${crypto.randomUUID()}@x.io`;

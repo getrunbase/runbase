@@ -47,6 +47,7 @@ export default async function PageView({
       current={page.currentVersion}
       draft={page.hasDraft}
       preview={draft}
+      admin={role === "owner" || role === "admin"}
     />
   );
   // Versioned bundle URL, fetched while React hydrates (cached for a year).

@@ -9,16 +9,17 @@ description: "The functions.* tools of the Runbase MCP server, generated from th
 
 Creates a TypeScript function (admin scope), refused if the name exists. Then usable as block fn.&lt;name&gt;. Code: `export default async (input, \{ records, events, secrets, test \}) =&gt; output`. Failure convention in a workflow (fn._ step): return `\{ ok: false, error: "message" \}` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start \{ test: true \}, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, \{filter, limit, sort, after\})` (object = slug or uuid; filter `\{all: [\{field, op, value\}]\}` or `\{any: [...]\}`, field = field key; returns `\{ records: [\{ id, data, ... \}], hasMore, total, next \}`, read values in `records[i].data`), `records.upsert(\{objectId: slug or uuid, data, match\})` (returns \{record, created\}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list(\{type, recordId, from, to, cursor, limit\})`; 'write': + `events.push(\{type, recordId, payload, occurredAt, idempotencyKey\})`). `permissions.domains`: hostnames or `'_'`= whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML:`parseHTML(html)`returns`\{ document \}`(linkedom: querySelectorAll, textContent, getAttribute) and`new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: \{ timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) \}. console.\* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.
 
-| Name           | Type   | Required | Description                                      |
-| -------------- | ------ | -------- | ------------------------------------------------ |
-| `description`  | union  | no       |                                                  |
-| `name`         | string | yes      |                                                  |
-| `code`         | string | yes      |                                                  |
-| `inputSchema`  | object | no       |                                                  |
-| `outputSchema` | object | no       |                                                  |
-| `permissions`  | object | no       |                                                  |
-| `limits`       | object | no       |                                                  |
-| `workspace`    | string | no       | Workspace id or name (default: active workspace) |
+| Name           | Type    | Required | Description                                      |
+| -------------- | ------- | -------- | ------------------------------------------------ |
+| `description`  | union   | no       |                                                  |
+| `name`         | string  | yes      |                                                  |
+| `code`         | string  | yes      |                                                  |
+| `inputSchema`  | object  | no       |                                                  |
+| `outputSchema` | object  | no       |                                                  |
+| `permissions`  | object  | no       |                                                  |
+| `limits`       | object  | no       |                                                  |
+| `public`       | boolean | no       |                                                  |
+| `workspace`    | string  | no       | Workspace id or name (default: active workspace) |
 
 ## functions.delete
 
@@ -74,18 +75,19 @@ Restores a previous version (creates a new version with its content).
 
 ## functions.save
 
-Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings (\{ code, path, message, hint \}) when the function breaks workspace standards: fix them and save again. Code: `export default async (input, \{ records, events, secrets, test \}) =&gt; output`. Failure convention in a workflow (fn._ step): return `\{ ok: false, error: "message" \}` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start \{ test: true \}, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, \{filter, limit, sort, after\})` (object = slug or uuid; filter `\{all: [\{field, op, value\}]\}` or `\{any: [...]\}`, field = field key; returns `\{ records: [\{ id, data, ... \}], hasMore, total, next \}`, read values in `records[i].data`), `records.upsert(\{objectId: slug or uuid, data, match\})` (returns \{record, created\}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list(\{type, recordId, from, to, cursor, limit\})`; 'write': + `events.push(\{type, recordId, payload, occurredAt, idempotencyKey\})`). `permissions.domains`: hostnames or `'_'`= whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML:`parseHTML(html)`returns`\{ document \}`(linkedom: querySelectorAll, textContent, getAttribute) and`new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: \{ timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) \}. console.\* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.
+Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings (\{ code, path, message, hint \}) when the function breaks workspace standards: fix them and save again. `public: true` lets anonymous visitors of a public page call it (page.publish \{ public \}): it requires an `inputSchema` (type object, at least one property; add additionalProperties: false and string/number bounds), validated before it runs; not inherited, so each new version must set it again. Grant a public function the narrowest permissions and return only what a visitor may see. Code: `export default async (input, \{ records, events, secrets, test \}) =&gt; output`. Failure convention in a workflow (fn._ step): return `\{ ok: false, error: "message" \}` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start \{ test: true \}, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, \{filter, limit, sort, after\})` (object = slug or uuid; filter `\{all: [\{field, op, value\}]\}` or `\{any: [...]\}`, field = field key; returns `\{ records: [\{ id, data, ... \}], hasMore, total, next \}`, read values in `records[i].data`), `records.upsert(\{objectId: slug or uuid, data, match\})` (returns \{record, created\}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list(\{type, recordId, from, to, cursor, limit\})`; 'write': + `events.push(\{type, recordId, payload, occurredAt, idempotencyKey\})`). `permissions.domains`: hostnames or `'_'`= whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML:`parseHTML(html)`returns`\{ document \}`(linkedom: querySelectorAll, textContent, getAttribute) and`new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: \{ timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) \}. console.\* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.
 
-| Name           | Type   | Required | Description                                      |
-| -------------- | ------ | -------- | ------------------------------------------------ |
-| `description`  | union  | no       |                                                  |
-| `name`         | string | yes      |                                                  |
-| `code`         | string | yes      |                                                  |
-| `inputSchema`  | object | no       |                                                  |
-| `outputSchema` | object | no       |                                                  |
-| `permissions`  | object | no       |                                                  |
-| `limits`       | object | no       |                                                  |
-| `workspace`    | string | no       | Workspace id or name (default: active workspace) |
+| Name           | Type    | Required | Description                                      |
+| -------------- | ------- | -------- | ------------------------------------------------ |
+| `description`  | union   | no       |                                                  |
+| `name`         | string  | yes      |                                                  |
+| `code`         | string  | yes      |                                                  |
+| `inputSchema`  | object  | no       |                                                  |
+| `outputSchema` | object  | no       |                                                  |
+| `permissions`  | object  | no       |                                                  |
+| `limits`       | object  | no       |                                                  |
+| `public`       | boolean | no       |                                                  |
+| `workspace`    | string  | no       | Workspace id or name (default: active workspace) |
 
 ## functions.test
 
@@ -104,16 +106,17 @@ Really runs a function, outside any workflow: returns output and logs. Without d
 
 Creates a new version of an existing function (admin scope). Code: `export default async (input, \{ records, events, secrets, test \}) =&gt; output`. Failure convention in a workflow (fn._ step): return `\{ ok: false, error: "message" \}` or throw: the step fails, is retried per its retry policy, then the run fails and the error appears in errors.list. `test`: true inside a test run (runs.start \{ test: true \}, or a run inherited from one); records and events written by the function in a test run are marked test automatically. Declared secrets: `secrets` context key (and input.secrets if the input does not already have that field). Records SDK (permissions.records 'read': get, search; 'write': + upsert, update, transact, delete, merge): `await records.get(id)`, `records.search(object, \{filter, limit, sort, after\})` (object = slug or uuid; filter `\{all: [\{field, op, value\}]\}` or `\{any: [...]\}`, field = field key; returns `\{ records: [\{ id, data, ... \}], hasMore, total, next \}`, read values in `records[i].data`), `records.upsert(\{objectId: slug or uuid, data, match\})` (returns \{record, created\}), `records.update(id, data)`, `records.transact(ops)`, `records.delete(id)` (trash), `records.merge(keepId, [ids])`; also as a global `records`. Events SDK (permissions.events 'read': `events.list(\{type, recordId, from, to, cursor, limit\})`; 'write': + `events.push(\{type, recordId, payload, occurredAt, idempotencyKey\})`). `permissions.domains`: hostnames or `'_'`= whole public internet (admin scope); private/loopback/link-local/cloud metadata IPs (RFC1918, 127/8, ::1, 169.254/16, 100.64/10, fc00::/7) are blocked after DNS resolution and on redirects. HTML:`parseHTML(html)`returns`\{ document \}`(linkedom: querySelectorAll, textContent, getAttribute) and`new DOMParser().parseFromString(html, 'text/html')`, as globals and `ctx.parseHTML`; no browser rendering, no npm imports. `limits`: \{ timeoutMs 1000-120000 (default 30000), memoryMb 32-512 (default 128) \}. console.\* = logs (64 KB max), visible in functions.test, functions.logs and runs.get.
 
-| Name           | Type   | Required | Description                                      |
-| -------------- | ------ | -------- | ------------------------------------------------ |
-| `description`  | union  | no       |                                                  |
-| `name`         | string | yes      |                                                  |
-| `code`         | string | yes      |                                                  |
-| `inputSchema`  | object | no       |                                                  |
-| `outputSchema` | object | no       |                                                  |
-| `permissions`  | object | no       |                                                  |
-| `limits`       | object | no       |                                                  |
-| `workspace`    | string | no       | Workspace id or name (default: active workspace) |
+| Name           | Type    | Required | Description                                      |
+| -------------- | ------- | -------- | ------------------------------------------------ |
+| `description`  | union   | no       |                                                  |
+| `name`         | string  | yes      |                                                  |
+| `code`         | string  | yes      |                                                  |
+| `inputSchema`  | object  | no       |                                                  |
+| `outputSchema` | object  | no       |                                                  |
+| `permissions`  | object  | no       |                                                  |
+| `limits`       | object  | no       |                                                  |
+| `public`       | boolean | no       |                                                  |
+| `workspace`    | string  | no       | Workspace id or name (default: active workspace) |
 
 ## functions.versions
 

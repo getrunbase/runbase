@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "@getrunbase/core/tenant";
 import { notFound, requireConfirm } from "@getrunbase/core/errors";
+import { UNTRUSTED_NOTICE } from "@getrunbase/core/untrusted";
 import {
   functionInputSchema,
   functionsService,
@@ -69,7 +70,7 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
     "functions.save",
     {
       description:
-        "Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings ({ code, path, message, hint }) when the function breaks workspace standards: fix them and save again. " +
+        "Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings ({ code, path, message, hint }) when the function breaks workspace standards: fix them and save again. `public: true` lets anonymous visitors of a public page call it (page.publish { public }): it requires an `inputSchema` (type object, at least one property; add additionalProperties: false and string/number bounds), validated before it runs; not inherited, so each new version must set it again. Grant a public function the narrowest permissions and return only what a visitor may see. " +
         fnSdk,
       inputSchema: functionInputSchema,
     },
@@ -195,7 +196,17 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
         limit: z.number().int().min(1).max(200).optional(),
       }),
     },
-    (f) => run(() => functionsService.logs(ctx, f)),
+    (f) =>
+      run(async () => {
+        const page = await functionsService.logs(ctx, f);
+        // Visitor calls (#203): logs and error may hold visitor text.
+        return {
+          ...page,
+          items: page.items.map((l) =>
+            l.untrusted ? { ...l, notice: UNTRUSTED_NOTICE } : l,
+          ),
+        };
+      }),
   );
 
   // Code components: TSX compiled (esbuild) and tested without being stored; a

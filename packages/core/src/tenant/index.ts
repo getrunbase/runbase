@@ -13,16 +13,34 @@ export type Scope = "read" | "write" | "admin";
 export type Actor =
   { userId: string; scopes?: Scope[] } | { apiKeyId: string; scopes: Scope[] };
 
+// Anonymous visitor of a public page (#203): no member, no key. Its rights
+// are those of the public function it calls (records/events permissions);
+// every transaction re-checks that the page is still public, enabled and
+// that the token is not revoked, and runs under VISITOR_STATEMENT_TIMEOUT_MS.
+export type VisitorActor = {
+  visitor: { pageId: string; tokenHash: string };
+  scopes: Scope[];
+};
+export const isVisitor = (
+  a: TenantContext["actor"] | undefined,
+): a is VisitorActor => !!a && "visitor" in a;
+
+// Short statement_timeout of visitor transactions (ms).
+export const VISITOR_STATEMENT_TIMEOUT_MS = 3_000;
+
 export type TenantContext = {
   organizationId: string;
   workspaceId: string;
-  actor: Actor;
+  actor: Actor | VisitorActor;
   // Context of a test run (A4): writes (records, events) and descendant
   // runs flagged as test by default, deleted by workspace.purge_test.
   test?: boolean;
   // Writes made by a run: id of its workflow (its own record triggers skip
   // them, see triggers/resolve).
   viaWorkflow?: string;
+  // Started from an anonymous public call (#203): runs created from it mark
+  // their input as untrusted (AI steps must not follow instructions in it).
+  untrusted?: boolean;
 };
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -35,7 +53,14 @@ export async function withTenant<T>(
   if (
     !ctx?.organizationId ||
     !ctx.workspaceId ||
-    !(actor && ("userId" in actor ? actor.userId : actor.apiKeyId))
+    !(
+      actor &&
+      ("userId" in actor
+        ? actor.userId
+        : "apiKeyId" in actor
+          ? actor.apiKeyId
+          : actor.visitor?.pageId && actor.visitor.tokenHash)
+    )
   )
     // eslint-disable-next-line no-restricted-syntax -- internal invariant
     throw new Error("Missing tenant context");
@@ -76,6 +101,15 @@ function tenantSetup(ctx: TenantContext) {
   const base = sql`set_config('role', 'app_tenant', true),
     set_config('app.org_id', ${org}, true),
     set_config('app.workspace_id', ${ws}, true)`;
+  // Visitor: page of this workspace, published, public, enabled, same token.
+  if ("visitor" in actor)
+    return sql`select ${base},
+      set_config('statement_timeout', ${String(VISITOR_STATEMENT_TIMEOUT_MS)}, true),
+      (${wsOk} and exists (select 1 from pages p
+        where p.id = ${actor.visitor.pageId}::uuid and p.workspace_id = ${ws}::uuid
+        and p.organization_id = ${org}::uuid and p.public_enabled
+        and p.current_version is not null
+        and p.public_token_hash = ${actor.visitor.tokenHash})) as ok`;
   if ("userId" in actor)
     return sql`select ${base}, (${wsOk} and exists (select 1 from memberships m
       where m.user_id = ${actor.userId} and m.organization_id = ${org}::uuid

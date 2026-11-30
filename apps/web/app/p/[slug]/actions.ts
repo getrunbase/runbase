@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { AppError } from "@getrunbase/core/app-error";
 import { READ_METHODS } from "@getrunbase/core/components";
 import { pagesService } from "@getrunbase/core/pages";
+import { publicPagesService } from "@getrunbase/core/pages/public";
 import { z } from "zod";
 import { actionError, runAction } from "@/lib/action-error";
 import { id as idSchema, parseInput } from "@/lib/action-input";
@@ -29,6 +30,20 @@ export async function callPage(id: string, call: unknown, draft = false) {
     const { session, ctx, shot } = await getTenant({ shot: true });
     assertShot(shot, id);
     const method = (call as { method?: unknown } | null)?.method;
+    // `call("functionName", input)`: same checks as a visitor call, under
+    // the member session; capture simulates functions with side effects.
+    if (method === "fn") {
+      const args = (call as { args?: { name?: unknown; input?: unknown } })
+        .args;
+      const result = await publicPagesService.memberCall(
+        ctx,
+        id,
+        args?.name,
+        args?.input,
+        { draft, simulate: Boolean(shot) },
+      );
+      return { ok: true as const, result };
+    }
     if (shot && !READ_METHODS.includes(String(method)))
       return { ok: true as const, result: { simulated: true } };
     const result = await pagesService.call(ctx, id, call, {

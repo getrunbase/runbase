@@ -87,13 +87,16 @@ Lists the workspace pages.
 
 ## page.publish
 
-Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check).
+Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check). Public access (admin scope, closed by default): `public: true` opens the published page to anonymous visitors at a URL holding a secret token, returned as `public.url` (stored hashed and encrypted: admins can copy it again from the page header; `rotateToken: true` issues a new URL and kills the old one). `public: false` is the kill switch: the URL stops answering but is kept for a later reopen. `revokeToken: true` closes the page and deletes the URL for good. `public: false` and `revokeToken` never publish the draft (they work even when it does not compile). Visitors get no data SDK: the page may only call functions saved with `public: true` and an inputSchema, validated server side, rate-limited and audited. Read page.guide (public pages) before opening a page.
 
-| Name        | Type    | Required | Description                                                                                                       |
-| ----------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `id`        | string  | yes      | Page id or name (see page.list)                                                                                   |
-| `force`     | boolean | no       | publish even when the draft was not rendered (renderer down) or renders with errors; compile errors always refuse |
-| `workspace` | string  | no       | Workspace id or name (default: active workspace)                                                                  |
+| Name          | Type    | Required | Description                                                                                                       |
+| ------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `id`          | string  | yes      | Page id or name (see page.list)                                                                                   |
+| `force`       | boolean | no       | publish even when the draft was not rendered (renderer down) or renders with errors; compile errors always refuse |
+| `public`      | boolean | no       | true: open the page to visitors (admin); false: kill switch (URL kept)                                            |
+| `rotateToken` | boolean | no       | With public: true, replace the URL token (old URL dies)                                                           |
+| `revokeToken` | boolean | no       | Close the page and delete its public URL for good                                                                 |
+| `workspace`   | string  | no       | Workspace id or name (default: active workspace)                                                                  |
 
 ## page.restore
 

@@ -280,6 +280,9 @@ export const functions = pgTable(
     permissions: jsonb("permissions").notNull(),
     // { timeoutMs?, memoryMb? } bounded by the service.
     limits: jsonb("limits").notNull().default({}),
+    // Callable by anonymous visitors of a public page (requires a non-empty
+    // inputSchema, validated server side before the function runs).
+    public: boolean("public").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -314,6 +317,8 @@ export const functionLogs = pgTable(
     logs: text("logs").notNull().default(""),
     error: text("error"),
     durationMs: integer("duration_ms"),
+    // Anonymous visitor call (#203): logs and error may carry visitor text.
+    untrusted: boolean("untrusted").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [
