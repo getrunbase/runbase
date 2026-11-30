@@ -12,6 +12,7 @@ import { VersionHistory } from "@/components/version-history";
 import { TopbarActions } from "@/components/topbar-actions";
 import type { ActionError } from "@/lib/action-error";
 import { useErrorText } from "@/lib/error-text";
+import { PublicAccess } from "./public-access";
 import { discardDraft, pageHistory, publishPage, restorePage } from "./actions";
 
 export function BuilderBar({
@@ -19,6 +20,7 @@ export function BuilderBar({
   current,
   draft,
   preview,
+  admin = false,
 }: {
   id: string;
   // Published version (null: never published).
@@ -27,6 +29,8 @@ export function BuilderBar({
   draft: boolean;
   // Draft preview shown.
   preview: boolean;
+  // Workspace admin: may open the page to visitors (#203).
+  admin?: boolean;
 }) {
   const t = useTranslations("pages.builder");
   const router = useRouter();
@@ -76,6 +80,7 @@ export function BuilderBar({
           {t("discard")}
         </Button>
       )}
+      {admin && <PublicAccess id={id} />}
       <VersionHistory
         current={current ?? 0}
         load={() => pageHistory(id)}

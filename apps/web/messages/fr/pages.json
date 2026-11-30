@@ -26,5 +26,25 @@
   "badge": {
     "text": "Propulsé par Runbase",
     "label": "Propulsé par Runbase (s'ouvre dans un nouvel onglet)"
+  },
+  "public": {
+    "open": "Accès public",
+    "title": "Accès public",
+    "description": "Toute personne ayant le lien peut ouvrir cette page sans compte. Elle ne peut appeler que les fonctions marquées publiques.",
+    "needsPublish": "Publiez la page avant de la rendre publique.",
+    "enabled": "Ouverte aux visiteurs",
+    "on": "Publique",
+    "off": "Privée",
+    "tokenHidden": "Le lien a été affiché à sa création. Générez un nouveau lien si vous l'avez perdu.",
+    "paused": "En pause : le lien existe toujours et fonctionne de nouveau dès que vous rouvrez la page.",
+    "link": "Lien public",
+    "shownOnce": "Copiez-le maintenant : il n'est affiché qu'une fois.",
+    "rotate": "Nouveau lien",
+    "rotateTitle": "Générer un nouveau lien ?",
+    "rotateDescription": "Le lien actuel cesse de fonctionner immédiatement. Partagez le nouveau avec vos visiteurs.",
+    "revoke": "Révoquer le lien",
+    "revokeTitle": "Révoquer le lien public ?",
+    "revokeDescription": "La page est fermée aux visiteurs et le lien cesse de fonctionner définitivement. La rouvrir crée un nouveau lien.",
+    "safety": "Les visiteurs n'ont aucun accès à vos données : ils ne peuvent appeler que les fonctions publiques de cet espace, avec des entrées vérifiées. Chaque appel est journalisé."
   }
 }

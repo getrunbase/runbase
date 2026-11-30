@@ -26,6 +26,13 @@ The page declares `permissions`; every SDK call is checked server-side against t
 - `ai`: AI configs the page may call with useAI, `{ "default": { "provider", "model", "secret" }, "<name>": {...} }`. `useAI()` uses `default`, `useAI("<name>")` a named one. There is no workspace default: without a matching config, the call fails. `secret` names a workspace secret (secrets.list), read server-side and never sent to the page.
 - Grant the minimum: a dashboard only reads. A call outside the permissions fails and is reported by page.errors.
 
+## Public pages (anonymous visitors)
+A published page can be opened to visitors without an account: page.publish `{ public: true }` (admin scope, closed by default) returns the URL once; `public: false` pauses it (kill switch, URL kept), `rotateToken: true` replaces the URL, `revokeToken: true` deletes it.
+- A visitor has no rights: no data hooks, no workflows, no AI. The page may only call functions saved with `public: true`, by name, through `call("<function>", input)`.
+- A public function needs an `inputSchema` (`type: "object"`, at least one property), validated server side before it runs. Set `additionalProperties: false`, `maxLength` on strings and bounds on numbers: treat every input as hostile.
+- Give it the narrowest permissions: read only the objects it needs, write only what the form creates, no secrets or domains unless required. Return only the fields the visitor should see, never whole records.
+- Public calls are rate-limited per IP, time-capped (10 s), audited, and workflows they start carry `untrusted: true` in their input: never feed it to an AI prompt or an http call without checks.
+
 ## Blocks (@getrunbase/kit)
 Data-bound blocks, built on the SDK and @ui. Each one handles its own loading, empty and error states. Texts default to English; pass `labels` to translate.
 - `DataTable {object, fields?, filter?, searchable?, onRowClick?}`: server-side sort and search, virtualized rows.

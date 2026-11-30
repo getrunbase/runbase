@@ -17,6 +17,8 @@ import {
 } from "@getrunbase/core/render";
 import { appUrl, shotToken } from "@/lib/screenshot-token";
 import { pagesService } from "@getrunbase/core/pages";
+import { publicPagesService } from "@getrunbase/core/pages/public";
+import { publicPagePath } from "@/lib/public-page-url";
 import { run, runImage } from "./shared";
 
 // Plain statement returned when the renderer is down: the page was compiled
@@ -399,14 +401,50 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
       };
     },
   );
+  // Public access requested with page.publish (#203). The token is returned
+  // once, as a path relative to the app origin.
+  const setPublicAccess = async (
+    id: string,
+    o: { open?: boolean; rotate?: boolean; revoke?: boolean },
+  ) => {
+    if (o.revoke) await publicPagesService.revoke(ctx, id);
+    else if (o.open === false) await publicPagesService.disable(ctx, id);
+    else {
+      const { token } = await publicPagesService.enable(ctx, id, {
+        rotate: !!o.rotate,
+      });
+      const status = await publicPagesService.status(ctx, id);
+      if (token) return { ...status, url: publicPagePath(token) };
+      return status;
+    }
+    return publicPagesService.status(ctx, id);
+  };
   server.registerTool(
     "page.publish",
     {
       description:
-        "Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check).",
-      inputSchema: z.object({ id: pageId, force }),
+        "Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check). " +
+        "Public access (admin scope, closed by default): `public: true` opens the published page to anonymous visitors at a URL holding a secret token, returned once as `public.url` (only its hash is stored; `rotateToken: true` issues a new URL and kills the old one). `public: false` is the kill switch: the URL stops answering but is kept for a later reopen. `revokeToken: true` closes the page and deletes the URL for good. Visitors get no data SDK: the page may only call functions saved with `public: true` and an inputSchema, validated server side, rate-limited and audited. Read page.guide (public pages) before opening a page.",
+      inputSchema: z.object({
+        id: pageId,
+        force,
+        public: z
+          .boolean()
+          .optional()
+          .describe(
+            "true: open the page to visitors (admin); false: kill switch (URL kept)",
+          ),
+        rotateToken: z
+          .boolean()
+          .optional()
+          .describe("With public: true, replace the URL token (old URL dies)"),
+        revokeToken: z
+          .boolean()
+          .optional()
+          .describe("Close the page and delete its public URL for good"),
+      }),
     },
-    ({ id: given, force: forced }) =>
+    ({ id: given, force: forced, public: open, rotateToken, revokeToken }) =>
       run(async () => {
         const id = await ref(given);
         const draft = await getPage(id, true);
@@ -421,7 +459,16 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
             );
           await gate(id, { force: forced });
         }
-        return pageRow(pagesService.publish(ctx, id), given);
+        const out = await pageRow(pagesService.publish(ctx, id), given);
+        if (open === undefined && !rotateToken && !revokeToken) return out;
+        return {
+          ...out,
+          public: await setPublicAccess(id, {
+            open,
+            rotate: rotateToken,
+            revoke: revokeToken,
+          }),
+        };
       }),
   );
   server.registerTool(

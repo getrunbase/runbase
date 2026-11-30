@@ -69,7 +69,7 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
     "functions.save",
     {
       description:
-        "Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings ({ code, path, message, hint }) when the function breaks workspace standards: fix them and save again. " +
+        "Creates a TypeScript function or, if the name exists, creates a new version of it (admin scope). Permissions: network domains, secrets, records, events. Returns `lint` warnings ({ code, path, message, hint }) when the function breaks workspace standards: fix them and save again. `public: true` lets anonymous visitors of a public page call it (page.publish { public }): it requires an `inputSchema` (type object, at least one property; add additionalProperties: false and string/number bounds), validated before it runs; not inherited, so each new version must set it again. Grant a public function the narrowest permissions and return only what a visitor may see. " +
         fnSdk,
       inputSchema: functionInputSchema,
     },
