@@ -25,6 +25,7 @@ import { countRun } from "../quotas";
 import { decryptAll } from "../secrets";
 import { withTenant, type TenantContext } from "../tenant";
 import { isUuid } from "../lib/uuid";
+import { assertCaptcha, writesData } from "./turnstile";
 
 // Largest accepted visitor input (serialized JSON, bytes).
 export const PUBLIC_MAX_INPUT_BYTES = 64_000;
@@ -52,6 +53,8 @@ const notCallable = (name: string) =>
 export type PublicCallMeta = {
   // Visitor IP, for the audit log (rate limiting happens in the gateway).
   ip?: string;
+  // Turnstile token from the page host, required by writing functions.
+  captcha?: string;
 };
 
 // Size of the serialized input; unserializable input = too large.
@@ -225,6 +228,7 @@ export const publicPagesService = {
         input,
         "input",
       );
+      if (writesData(f)) await assertCaptcha(meta.captcha, meta.ip);
       await countRun(ctx);
       const declared = (f.permissions as { secrets?: string[] }).secrets ?? [];
       const all = declared.length ? await decryptAll(ctx) : {};

@@ -119,6 +119,13 @@ export type AI = {
 export type User = { id: string; name?: string; email?: string } | null;
 
 export interface RunbaseSdk {
+  /**
+   * Public pages only: runs the workspace function `name` (marked public, with
+   * an input schema validated server side) and resolves with its output. On a
+   * public page every data hook (useQuery, useMutation, useRun, useAI, ...)
+   * throws; outside a public page `call` rejects.
+   */
+  call<T = unknown>(name: string, input?: unknown): Promise<T>;
   useQuery<D = Fields>(args: QueryArgs): QueryResult<Row<D>>;
   useInfiniteQuery<D = Fields>(args: QueryArgs): InfiniteQueryResult<Row<D>>;
   useAggregate<R = Record<string, unknown>>(args: AggregateArgs): Loadable<R[]>;

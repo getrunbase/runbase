@@ -14,6 +14,7 @@ import {
   PUBLIC_MAX_INPUT_BYTES,
   publicPagesService as pub,
 } from "./public";
+import { setCaptchaVerifier } from "./turnstile";
 
 // Fresh workspaces only: a throwaway master key is enough when none is set.
 process.env.SECRETS_MASTER_KEY ||= Buffer.alloc(32, 7).toString("base64");
@@ -233,4 +234,40 @@ test("untrusted marker on runs started from a public call", () => {
   assert.deepEqual(markUntrusted(ctx, { x: 1 }), { x: 1, untrusted: true });
   assert.deepEqual(markUntrusted(a, { x: 1 }), { x: 1 });
   assert.equal(markUntrusted(ctx, undefined), undefined);
+});
+
+test("public call: a writing function needs a valid Turnstile token", async () => {
+  await fn.save(a, {
+    name: "add-lead",
+    code: "export default (i) => ({ n: i.n })",
+    inputSchema: schema,
+    public: true,
+    permissions: { domains: [], secrets: [], records: "write" },
+  });
+  try {
+    setCaptchaVerifier(null);
+    await rejects(
+      pub.call(token, "add-lead", { n: 1 }, { captcha: "ok" }),
+      "pages.captchaNotConfigured",
+    );
+    setCaptchaVerifier(async (t) => t === "ok");
+    await rejects(
+      pub.call(token, "add-lead", { n: 1 }),
+      "pages.captchaRequired",
+    );
+    await rejects(
+      pub.call(token, "add-lead", { n: 1 }, { captcha: "ko" }),
+      "pages.captchaFailed",
+    );
+    const out = await pub.call(token, "add-lead", { n: 3 }, { captcha: "ok" });
+    assert.deepEqual(out, { n: 3 });
+    // Read-only functions never ask for a captcha.
+    setCaptchaVerifier(null);
+    assert.equal(
+      ((await pub.call(token, "double", { n: 2 })) as { n: number }).n,
+      4,
+    );
+  } finally {
+    setCaptchaVerifier(undefined);
+  }
 });

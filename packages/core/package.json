@@ -55,6 +55,7 @@
     "./files": "./src/files/index.ts",
     "./pages": "./src/pages/index.ts",
     "./pages/public": "./src/pages/public.ts",
+    "./pages/turnstile": "./src/pages/turnstile.ts",
     "./components": "./src/components/index.ts",
     "./components/mock": "./src/components/mock.ts",
     "./components/example-data": "./src/components/example-data.ts",

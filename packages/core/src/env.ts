@@ -44,6 +44,10 @@ export const envSchema = z.object({
   // connectors. Sign-in with Google is enabled when both are set.
   OAUTH_GOOGLE_CLIENT_ID: z.string().optional(),
   OAUTH_GOOGLE_CLIENT_SECRET: z.string().optional(),
+  // Cloudflare Turnstile for public pages: writing public functions require
+  // a captcha and are refused when the secret key is missing.
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  TURNSTILE_SECRET_KEY: z.string().optional(),
   // Google Picker ("Choose in Drive" in Google Sheets steps): public API key
   // restricted to the Picker API and the app's referrer, and the Google
   // Cloud project number. The button is hidden when either is missing.
