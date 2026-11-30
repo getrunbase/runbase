@@ -29,15 +29,22 @@ import { useErrorText } from "@/lib/error-text";
 // Workspace secret selector: we only handle names,
 // the value stays in the vault and is resolved only on the server at run time.
 
-const Ctx = createContext<string[]>([]);
+const Ctx = createContext<{ names: string[]; canCreate: boolean }>({
+  names: [],
+  canCreate: true,
+});
+// `canCreate`: creating a secret needs the admin scope; members only pick.
 export const SecretsProvider = ({
   names,
+  canCreate = true,
   children,
 }: {
   names: string[];
+  canCreate?: boolean;
   children: React.ReactNode;
-}) => <Ctx.Provider value={names}>{children}</Ctx.Provider>;
-export const useSecretNames = () => useContext(Ctx);
+}) => <Ctx.Provider value={{ names, canCreate }}>{children}</Ctx.Provider>;
+export const useSecretNames = () => useContext(Ctx).names;
+const useCanCreateSecret = () => useContext(Ctx).canCreate;
 
 const NEW = "__new__";
 
@@ -132,6 +139,7 @@ export function SecretSelect({
 }) {
   const t = useTranslations("common.secretPicker");
   const fromCtx = useSecretNames();
+  const canCreate = useCanCreateSecret();
   const [added, setAdded] = useState<string[]>([]);
   const [local, setLocal] = useState(value ?? "");
   const [dialog, setDialog] = useState(false);
@@ -163,12 +171,17 @@ export function SecretSelect({
               {n}
             </SelectItem>
           ))}
-          {names.length > 0 && <SelectSeparator />}
-          <SelectItem value={NEW}>
-            <Plus /> {t("new")}
-          </SelectItem>
+          {canCreate && names.length > 0 && <SelectSeparator />}
+          {canCreate && (
+            <SelectItem value={NEW}>
+              <Plus /> {t("new")}
+            </SelectItem>
+          )}
         </SelectContent>
       </Select>
+      {!canCreate && (
+        <p className="text-muted-foreground text-sm">{t("askAdmin")}</p>
+      )}
       {missing && (
         <p className="text-destructive text-sm">
           {t("missing", { name: current })}
@@ -198,6 +211,7 @@ export function SecretMultiSelect({
   secrets: string[];
 }) {
   const t = useTranslations("common.secretPicker");
+  const canCreate = useCanCreateSecret();
   const [value, setValue] = useState(defaultValue);
   const [added, setAdded] = useState<string[]>([]);
   const [dialog, setDialog] = useState(false);
@@ -228,15 +242,17 @@ export function SecretMultiSelect({
             </Badge>
           );
         })}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-6"
-          onClick={() => setDialog(true)}
-        >
-          <Plus /> {t("new")}
-        </Button>
+        {canCreate && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6"
+            onClick={() => setDialog(true)}
+          >
+            <Plus /> {t("new")}
+          </Button>
+        )}
       </div>
       {value.some((n) => !known.includes(n)) && (
         <p className="text-destructive text-sm">

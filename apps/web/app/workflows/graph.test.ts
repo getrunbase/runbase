@@ -12,6 +12,7 @@ import {
   connect,
   fieldAt,
   lastAiConfig,
+  defaultApiKey,
   disconnect,
   formFields,
   isNestedObject,
@@ -225,4 +226,23 @@ test("lastAiConfig: config of the last configured AI step", () => {
     lastAiConfig({ trigger: {}, steps: [{ id: "c", type: "ai.run" }] }),
     undefined,
   );
+});
+
+test("defaultApiKey: closest previous step of the same connector, never another service's secret", () => {
+  const def = {
+    trigger: { type: "trigger.manual" },
+    steps: [
+      { id: "a", type: "node.apify.run", input: { apiKey: "APIFY_ME" } },
+      { id: "b", type: "node.apify.list", input: { apiKey: "APIFY_TEAM" } },
+      { id: "c", type: "node.pipedrive.add", input: { apiKey: "PD" } },
+      { id: "d", type: "data.set", input: {} },
+    ],
+    next: { a: { ok: ["d"] }, d: { ok: ["c"] } },
+  } as unknown as Parameters<typeof defaultApiKey>[0];
+  // From c: ancestors d then a (same connector) before b.
+  assert.equal(defaultApiKey(def, "node.apify.get", "c"), "APIFY_ME");
+  // Nothing selected: the last step of the connector.
+  assert.equal(defaultApiKey(def, "node.apify.get", undefined), "APIFY_TEAM");
+  // No Telegram step yet: left empty, even with a single workspace secret.
+  assert.equal(defaultApiKey(def, "node.telegram.send", "c"), undefined);
 });

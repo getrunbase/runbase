@@ -131,9 +131,9 @@ A connector adds action nodes (send an email, create a deal, add a lead...) that
 
 1. **Pick an issue.** Open issues are listed under the [`area: connectors`](../../issues?q=is%3Aopen+label%3A%22area%3A+connectors%22) label; start with `good first issue`, then take it as described in [Pick an issue](#pick-an-issue). For a service with no issue, open a [connector request](../../issues/new?template=connector_request.yml) first.
 2. **Copy the example.** `connectors/slack/` is the complete reference. Run `pnpm runbase node init <slug> --dir connectors` then `pnpm install`. The skeleton has the same files as Slack:
-   - `index.ts`: the nodes, written with `defineNode` (ids `<slug>.<action>`, zod inputs and outputs, `auth.secrets` and `auth.domains`);
+   - `index.ts`: the nodes, written with `defineNode` (ids `<slug>.<action>`, zod inputs and outputs, `auth.apiKey` and `auth.domains`; the key comes in `ctx.apiKey`, never from a fixed secret name);
    - `<slug>.test.ts`: tests against a mocked `fetch`, no network call;
-   - `README.md`: the nodes and the setup (where to create the key, which secret name);
+   - `README.md`: the nodes and the setup (where to create the key, and how to pick it in the step);
    - `catalog.json`, `package.json`, `tsconfig.json`, `LICENSE` (MIT).
 3. **Test.** `pnpm test` in the connector folder (no database needed), then `pnpm runbase node test connectors/<slug>`.
 4. **Update the registry.** `pnpm runbase node registry connectors` regenerates `connectors/registry.json`. Commit it with the connector.

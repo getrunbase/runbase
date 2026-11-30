@@ -520,8 +520,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.blocks.list": {
-    "en": "Catalog of workflow blocks (kind: \"block\"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema), including the workspace functions as fn.<name>. Also lists the triggers (kind: \"trigger\", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).",
-    "fr": "Catalogue des blocs de workflow (kind: \"block\") : type, branches, schémas JSON d'entrée et de sortie (`schemas` liste les entrées objet dont les champs viennent de blocks.schema), fonctions du workspace incluses sous la forme fn.<name>. Liste aussi les déclencheurs (kind: \"trigger\", pour definition.trigger) avec leurs paramètres dans inputSchema. Les blocs dépréciés sont omis (ils tournent encore dans les workflows existants)."
+    "en": "Catalog of workflow blocks (kind: \"block\"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema; `apiKey` { label, input } marks a connector node that needs an API key: set the step input `apiKey` to the NAME of a workspace secret holding it (secrets.list; create one with secrets.set if needed, any name), never the key itself), including the workspace functions as fn.<name>. Also lists the triggers (kind: \"trigger\", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).",
+    "fr": "Catalogue des blocs de workflow (kind: \"block\") : type, branches, schémas JSON d'entrée et de sortie (`schemas` liste les entrées objet dont les champs viennent de blocks.schema ; `apiKey` { label, input } marque un nœud de connecteur qui a besoin d'une clé API : mettez dans l'entrée `apiKey` de l'étape le NOM d'un secret du workspace qui la contient (secrets.list ; créez-en un avec secrets.set si besoin, sous n'importe quel nom), jamais la clé elle-même), fonctions du workspace comprises sous la forme fn.<name>. Liste aussi les déclencheurs (kind: \"trigger\", pour definition.trigger) avec leurs paramètres dans inputSchema. Les blocs dépréciés sont omis (ils tournent encore dans les workflows existants)."
   },
   "mcp.blocks.list.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -529,15 +529,15 @@
   },
   "mcp.blocks.schema": {
     "en": "Live JSON Schema of a dynamic object input of a connector block (listed in `schemas` by blocks.list), computed from the other inputs already chosen (e.g. the input of the picked actor). Fill that input with these fields; nothing is stored, call again when the other inputs change.",
-    "fr": "Schéma JSON en direct d'une entrée objet dynamique d'un bloc connecteur (listée dans `schemas` par blocks.list), calculé à partir des autres entrées déjà choisies (par exemple l'input de l'acteur choisi). Remplissez cette entrée avec ces champs ; rien n'est stocké, rappelez l'outil quand les autres entrées changent."
+    "fr": "Schéma JSON en direct d'une entrée objet dynamique d'un bloc de connecteur (listée dans `schemas` par blocks.list), calculé à partir des autres entrées déjà choisies (par exemple l'entrée de l'acteur choisi). Remplissez cette entrée avec ces champs ; rien n'est enregistré, rappelez l'outil quand les autres entrées changent."
   },
   "mcp.blocks.schema.field": {
     "en": "Input key listed in `schemas`",
     "fr": "Clé d'entrée listée dans `schemas`"
   },
   "mcp.blocks.schema.input": {
-    "en": "Inputs already chosen (connection included)",
-    "fr": "Entrées déjà choisies (connexion incluse)"
+    "en": "Inputs already chosen (connection, or apiKey secret name, included)",
+    "fr": "Entrées déjà choisies (connexion ou nom du secret apiKey compris)"
   },
   "mcp.blocks.schema.type": {
     "en": "Block type, e.g. node.apify.run_actor",
@@ -545,7 +545,7 @@
   },
   "mcp.blocks.schema.workspace": {
     "en": "Workspace id or name (default: active workspace)",
-    "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
+    "fr": "Id ou nom du workspace (par défaut : workspace actif)"
   },
   "mcp.connections.delete": {
     "en": "Disconnects an OAuth account (id from connections.list) and revokes it at the provider. Workflows using it fail until it is reconnected.",
@@ -1672,8 +1672,8 @@
     "fr": "Identifiant ou nom de l'espace de travail (par défaut : l'espace de travail actif)"
   },
   "mcp.secrets.list": {
-    "en": "Lists the workspace secret names (never the values).",
-    "fr": "Liste les noms des secrets de l'espace de travail (jamais les valeurs)."
+    "en": "Lists the workspace secret names (never the values). Pass a name as the `apiKey` input of a connector node that needs an API key.",
+    "fr": "Liste les noms des secrets du workspace (jamais les valeurs). Passez un nom dans l'entrée `apiKey` d'un nœud de connecteur qui a besoin d'une clé API."
   },
   "mcp.secrets.list.workspace": {
     "en": "Workspace id or name (default: active workspace)",
@@ -2315,6 +2315,38 @@
     "en": "MCP call",
     "fr": "Appel MCP"
   },
+  "node.node.apify.get_dataset_items": {
+    "en": "Reads the items of an Apify dataset, such as the defaultDatasetId of a run.",
+    "fr": "Lit les éléments d'un dataset Apify, comme le defaultDatasetId d'une exécution."
+  },
+  "node.node.apify.get_dataset_items.input.apiKey": {
+    "en": "Name of the workspace secret holding the Apify API token (not the value)",
+    "fr": "Nom du secret du workspace qui contient le token API Apify (pas la valeur)"
+  },
+  "node.node.apify.get_dataset_items.label": {
+    "en": "Get Apify dataset items",
+    "fr": "Lire les éléments d'un dataset Apify"
+  },
+  "node.node.apify.run_actor": {
+    "en": "Starts an Apify actor with a JSON input and waits up to 60 seconds for it to finish. Read the results with apify.get_dataset_items on defaultDatasetId; if status is still RUNNING, read them in a later step.",
+    "fr": "Lance un acteur Apify avec une entrée JSON et attend jusqu'à 60 secondes qu'il se termine. Lisez les résultats avec apify.get_dataset_items sur defaultDatasetId ; si le statut est encore RUNNING, lisez-les dans une étape suivante."
+  },
+  "node.node.apify.run_actor.input.actorId": {
+    "en": "Actor id, \"username~name\" or \"username/name\"",
+    "fr": "Id de l'acteur, « username~name » ou « username/name »"
+  },
+  "node.node.apify.run_actor.input.apiKey": {
+    "en": "Name of the workspace secret holding the Apify API token (not the value)",
+    "fr": "Nom du secret du workspace qui contient le token API Apify (pas la valeur)"
+  },
+  "node.node.apify.run_actor.input.search": {
+    "en": "Search the Apify Store in the actor picker (not sent)",
+    "fr": "Rechercher dans l'Apify Store depuis le sélecteur d'acteur (non envoyé)"
+  },
+  "node.node.apify.run_actor.label": {
+    "en": "Run an Apify actor",
+    "fr": "Lancer un acteur Apify"
+  },
   "node.node.gmail.send": {
     "en": "Sends an email from the connected Gmail account. Give text, html or both. threadId (and the original Message-ID in inReplyTo) sends it as a reply in that thread.",
     "fr": "Envoie un email depuis le compte Gmail connecté. Donnez text, html ou les deux. threadId (et le Message-ID d'origine dans inReplyTo) l'envoie en réponse dans ce fil."
@@ -2491,6 +2523,10 @@
     "en": "Creates a deal in Pipedrive with optional value, currency, person, organization and stage.",
     "fr": "Crée une affaire dans Pipedrive avec valeur, devise, contact, organisation et étape en option."
   },
+  "node.node.pipedrive.create_deal.input.apiKey": {
+    "en": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+    "fr": "Nom du secret du workspace qui contient le token API Pipedrive (pas la valeur)"
+  },
   "node.node.pipedrive.create_deal.input.currency": {
     "en": "Three-letter ISO currency code, e.g. EUR or USD",
     "fr": "Code devise ISO à trois lettres, par ex. EUR ou USD"
@@ -2539,6 +2575,10 @@
     "en": "Searches Pipedrive persons, organizations or deals by term, with optional type filtering and cursor pagination.",
     "fr": "Recherche des personnes, organisations ou affaires Pipedrive par terme, avec filtrage par type et pagination par curseur en option."
   },
+  "node.node.pipedrive.search.input.apiKey": {
+    "en": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+    "fr": "Nom du secret du workspace qui contient le token API Pipedrive (pas la valeur)"
+  },
   "node.node.pipedrive.search.input.cursor": {
     "en": "Pagination cursor returned by a previous search",
     "fr": "Curseur de pagination renvoyé par une recherche précédente"
@@ -2566,6 +2606,10 @@
   "node.node.pipedrive.upsert_person": {
     "en": "Finds a Pipedrive person by email, then updates the existing person or creates a new one.",
     "fr": "Recherche une personne Pipedrive par e-mail, puis met à jour la personne existante ou en crée une nouvelle."
+  },
+  "node.node.pipedrive.upsert_person.input.apiKey": {
+    "en": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+    "fr": "Nom du secret du workspace qui contient le token API Pipedrive (pas la valeur)"
   },
   "node.node.pipedrive.upsert_person.input.email": {
     "en": "Email address used to match an existing person",
@@ -2606,6 +2650,10 @@
   "node.node.telegram.send_message": {
     "en": "Sends a message from a Telegram bot to a chat. chatId is a numeric chat id or @channelusername. parseMode formats the text (MarkdownV2, HTML or Markdown).",
     "fr": "Envoie un message depuis un bot Telegram vers une conversation. chatId est un identifiant de conversation numérique ou @nomducanal. parseMode met en forme le texte (MarkdownV2, HTML ou Markdown)."
+  },
+  "node.node.telegram.send_message.input.apiKey": {
+    "en": "Name of the workspace secret holding the Telegram bot token (not the value)",
+    "fr": "Nom du secret du workspace qui contient le token du bot Telegram (pas la valeur)"
   },
   "node.node.telegram.send_message.label": {
     "en": "Send a Telegram message",

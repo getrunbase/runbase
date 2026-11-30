@@ -15,6 +15,7 @@ import { connectionsService } from "@getrunbase/core/connections";
 import { googlePicker } from "@getrunbase/core/env";
 import { AiPresetsProvider } from "./ai-config";
 import { getTenant } from "@/lib/tenant";
+import { isAdminRole } from "@/lib/roles";
 import type { Definition } from "../graph";
 import { localizeBlocks } from "../labels";
 import { WorkflowEditor } from "./editor";
@@ -35,7 +36,7 @@ export default async function WorkflowPage({
 }) {
   const { id } = await params;
   const q = await searchParams;
-  const { ctx } = await getTenant();
+  const { ctx, role } = await getTenant();
   const wf = await workflowsService.get(ctx, id);
   if (!wf) notFound();
   const tab = WORKFLOW_TABS.find((k) => k === q.tab) ?? "editor";
@@ -100,7 +101,10 @@ export default async function WorkflowPage({
   const db = new Map(databases.map((d) => [d.id, d]));
   return (
     // Secret names only: block selectors.
-    <SecretsProvider names={secrets.map((s) => s.name)}>
+    <SecretsProvider
+      names={secrets.map((s) => s.name)}
+      canCreate={isAdminRole(role)}
+    >
       <ConnectionsProvider
         value={{
           connections: connections.map((c) => ({

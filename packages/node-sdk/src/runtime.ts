@@ -7,6 +7,7 @@ import {
   nodesOf,
   oauthFetch,
   OAUTH_TOKEN_SECRET,
+  API_KEY_SECRET,
   type NodeManifest,
   type NodeJsonSchema,
   type NodeOption,
@@ -33,7 +34,11 @@ export function connectorRuntime(mod: unknown) {
     if (req.__runbase === "manifest") return nodes.map((n) => n.manifest());
     const node = nodes.find((n) => n.id === req.node);
     if (!node) throw new Error(`unknown node "${req.node}"`);
-    const { [OAUTH_TOKEN_SECRET]: token, ...secrets } = ctx.secrets ?? {};
+    const {
+      [OAUTH_TOKEN_SECRET]: token,
+      [API_KEY_SECRET]: apiKey,
+      ...secrets
+    } = ctx.secrets ?? {};
     const base = globalThis.fetch.bind(globalThis);
     const nctx = {
       secrets,
@@ -41,6 +46,7 @@ export function connectorRuntime(mod: unknown) {
         token && node.auth?.oauth
           ? oauthFetch(base, token, node.auth.domains ?? [])
           : base,
+      apiKey: apiKey ?? "",
       test: ctx.test === true,
     };
     if (req.__runbase === "options")

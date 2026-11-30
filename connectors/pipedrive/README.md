@@ -2,7 +2,7 @@
 
 Many sales teams keep Pipedrive as their active pipeline while building internal tools, scoring rules and custom workflows in Runbase. This connector lets Runbase workflows search Pipedrive records, upsert persons without creating duplicates, and open deals linked to the right person, organization and stage.
 
-Every request goes directly to `api.pipedrive.com` using a workspace API token secret, with no OAuth app setup required.
+Every request goes directly to `api.pipedrive.com` using your personal API token, with no OAuth app setup required.
 
 ## What you can automate
 
@@ -23,16 +23,16 @@ Pipedrive nodes are actions in Runbase. Workflows start from a record change, a 
 
 ## Connect your Pipedrive account
 
-Pipedrive connects through a personal API token stored in your Runbase workspace secrets.
+Pipedrive connects through a personal API token stored as a Runbase workspace secret, under any name you like.
 
 1. Sign in to Pipedrive and open **Personal preferences** (click your profile avatar in the top right).
 2. Go to the **API** tab and copy your personal API token.
-3. In Runbase, open **Settings › Secrets** and create a secret named `PIPEDRIVE_API_TOKEN` containing that token.
-4. Add any Pipedrive step (`node.pipedrive.upsert_person`, `node.pipedrive.create_deal`, or `node.pipedrive.search`) to a workflow.
+3. Add any Pipedrive step (`node.pipedrive.upsert_person`, `node.pipedrive.create_deal`, or `node.pipedrive.search`) to a workflow.
+4. In the step's **Pipedrive API token** field, pick the secret that holds your token, or create one there (for example `Pipedrive sales`). Agents set the same field through MCP with the secret name. Each step can use a different account.
 
 Runbase sends the token in the `x-api-token` HTTP header exclusively to `api.pipedrive.com` (never in URL query parameters) and redacts the token from error messages.
 
-You can disconnect anytime by rotating the API token in Pipedrive or deleting `PIPEDRIVE_API_TOKEN` in Runbase.
+You can disconnect anytime by rotating the API token in Pipedrive or deleting the secret in Runbase.
 
 ## FAQ
 
