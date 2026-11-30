@@ -106,7 +106,7 @@ export const hello = defineNode({
   outputs: z.object({ message: z.string() }),
   // API key and network domains the node needs (the key reaches run as
   // ctx.apiKey; the user picks which workspace secret holds it):
-  // auth: { apiKey: { label: "Example API key", keyUrl: "https://example.com/keys" }, domains: ["api.example.com"] },
+  // auth: { apiKey: { label: "Example API key" }, domains: ["api.example.com"] },
   // Examples run without network: keep them for nodes that make no request.
   examples: [{ input: { name: "Ada" }, output: { message: "Hello Ada" } }],
   run: async ({ name }) => ({ message: \`Hello \${name}\` }),

@@ -54,7 +54,6 @@ export const createTicket = defineNode({
   auth: {
     apiKey: {
       label: "Acme API key",
-      keyUrl: "https://app.acme.com/settings/api",
     },
     domains: ["api.acme.com"],
   },
@@ -93,8 +92,6 @@ argument:
 
 - `label` describes the key (for example `"Acme API key"`). The step form
   shows it next to the field.
-- `keyUrl` (optional) is the page where the user creates the key. The step
-  form shows a "Get your key" link.
 - `defineNode` adds an `apiKey` input to the node: the **name** of the
   workspace secret that holds the key, never its value. `apiKey` is a
   reserved input name.

@@ -71,7 +71,6 @@ test("manifest: all nodes declare an API key, api.pipedrive.com, no OAuth", () =
       domains: ["api.pipedrive.com"],
       apiKey: {
         label: "Pipedrive API token",
-        keyUrl: "https://app.pipedrive.com/settings/api",
       },
     });
     assert.deepEqual(m.branches, ["ok"]);

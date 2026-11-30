@@ -174,7 +174,7 @@ export type Block<
   oauthProvider?: string;
   // API key of a connector node: the step's `apiKey` input names the
   // workspace secret holding it (label and key page for the step form).
-  apiKey?: { label: string; keyUrl?: string };
+  apiKey?: { label: string };
   // Inputs whose choices are loaded on demand (connector nodes), and the
   // loader: called with the inputs already filled in the step form.
   optionFields?: readonly string[];

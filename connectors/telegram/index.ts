@@ -8,7 +8,7 @@ export const sendMessage = defineNode({
   description:
     "Sends a message from a Telegram bot to a chat. chatId is a numeric chat id or @channelusername. parseMode formats the text (MarkdownV2, HTML or Markdown).",
   auth: {
-    apiKey: { label: "Telegram bot token", keyUrl: "https://t.me/BotFather" },
+    apiKey: { label: "Telegram bot token" },
     domains: ["api.telegram.org"],
   },
   inputs: z.object({

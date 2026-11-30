@@ -31,8 +31,6 @@ export type NodeOAuth = {
 export type NodeApiKey = {
   // What the key is, shown next to the field (e.g. "Apify API token").
   label: string;
-  // Where the user gets the key (link in the step form).
-  keyUrl?: string;
 };
 
 export type NodeAuth = {
@@ -266,7 +264,6 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     ...(apiKey && {
       apiKey: {
         label: apiKey.label,
-        ...(apiKey.keyUrl && { keyUrl: apiKey.keyUrl }),
       },
     }),
   };

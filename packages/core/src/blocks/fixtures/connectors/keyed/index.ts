@@ -6,7 +6,7 @@ import { defineNode } from "@getrunbase/node-sdk";
 export default defineNode({
   id: "keyed.whoami",
   label: "Who am I",
-  auth: { apiKey: { label: "Keyed token", keyUrl: "https://keyed.test/keys" } },
+  auth: { apiKey: { label: "Keyed token" } },
   sideEffect: false,
   inputs: z.object({ pick: z.string().optional() }),
   outputs: z.object({ len: z.number(), head: z.string() }),

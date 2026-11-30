@@ -368,7 +368,7 @@ test("apiKey: reserved input, manifest, value passed as ctx.apiKey", async () =>
     inputs: z.object({ q: z.string() }),
     outputs: z.object({ key: z.string(), name: z.unknown() }),
     auth: {
-      apiKey: { label: "Keyed token", keyUrl: "https://keyed.dev/keys" },
+      apiKey: { label: "Keyed token" },
       domains: ["keyed.dev"],
     },
     options: {
@@ -382,7 +382,6 @@ test("apiKey: reserved input, manifest, value passed as ctx.apiKey", async () =>
   const m = node.manifest();
   assert.deepEqual(m.auth.apiKey, {
     label: "Keyed token",
-    keyUrl: "https://keyed.dev/keys",
   });
   const props = (m.inputSchema as { properties: Record<string, unknown> })
     .properties;

@@ -35,7 +35,7 @@ export type BlockInfo = {
   // Object inputs whose JSON Schema comes from the connected account.
   schemas?: string[];
   // API key node: the `apiKey` input names the workspace secret holding it.
-  apiKey?: { label: string; keyUrl?: string };
+  apiKey?: { label: string };
 };
 
 type Case = { id: string; label?: string; value?: unknown };

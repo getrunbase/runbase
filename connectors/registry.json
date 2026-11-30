@@ -21,8 +21,7 @@
               "api.apify.com"
             ],
             "apiKey": {
-              "label": "Apify API token",
-              "keyUrl": "https://console.apify.com/settings/integrations"
+              "label": "Apify API token"
             }
           },
           "inputSchema": {
@@ -128,8 +127,7 @@
               "api.apify.com"
             ],
             "apiKey": {
-              "label": "Apify API token",
-              "keyUrl": "https://console.apify.com/settings/integrations"
+              "label": "Apify API token"
             }
           },
           "inputSchema": {
@@ -1413,8 +1411,7 @@
               "api.pipedrive.com"
             ],
             "apiKey": {
-              "label": "Pipedrive API token",
-              "keyUrl": "https://app.pipedrive.com/settings/api"
+              "label": "Pipedrive API token"
             }
           },
           "inputSchema": {
@@ -1521,8 +1518,7 @@
               "api.pipedrive.com"
             ],
             "apiKey": {
-              "label": "Pipedrive API token",
-              "keyUrl": "https://app.pipedrive.com/settings/api"
+              "label": "Pipedrive API token"
             }
           },
           "inputSchema": {
@@ -1669,8 +1665,7 @@
               "api.pipedrive.com"
             ],
             "apiKey": {
-              "label": "Pipedrive API token",
-              "keyUrl": "https://app.pipedrive.com/settings/api"
+              "label": "Pipedrive API token"
             }
           },
           "inputSchema": {
@@ -1915,8 +1910,7 @@
               "api.telegram.org"
             ],
             "apiKey": {
-              "label": "Telegram bot token",
-              "keyUrl": "https://t.me/BotFather"
+              "label": "Telegram bot token"
             }
           },
           "inputSchema": {

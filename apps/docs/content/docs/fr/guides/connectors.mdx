@@ -56,7 +56,6 @@ export const createTicket = defineNode({
   auth: {
     apiKey: {
       label: "Acme API key",
-      keyUrl: "https://app.acme.com/settings/api",
     },
     domains: ["api.acme.com"],
   },
@@ -96,8 +95,6 @@ fonction classique :
 
 - `label` décrit la clé (par exemple `"Acme API key"`). Le formulaire de
   l'étape l'affiche à côté du champ.
-- `keyUrl` (facultatif) est la page où l'utilisateur crée la clé. Le
-  formulaire de l'étape affiche un lien « Obtenir votre clé ».
 - `defineNode` ajoute au nœud une entrée `apiKey` : le **nom** du secret du
   workspace qui contient la clé, jamais sa valeur. `apiKey` est un nom
   d'entrée réservé.

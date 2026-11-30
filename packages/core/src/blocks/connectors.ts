@@ -215,7 +215,6 @@ function nodeBlock(c: Loaded, m: NodeManifest): Block {
     ...(m.auth.apiKey && {
       apiKey: {
         label: m.auth.apiKey.label,
-        ...(m.auth.apiKey.keyUrl && { keyUrl: m.auth.apiKey.keyUrl }),
       },
     }),
     ...(m.options?.length && {

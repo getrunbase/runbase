@@ -7,7 +7,6 @@ const BASE = "https://api.apify.com/v2";
 const apifyAuth = {
   apiKey: {
     label: "Apify API token",
-    keyUrl: "https://console.apify.com/settings/integrations",
   },
   domains: ["api.apify.com"],
 };

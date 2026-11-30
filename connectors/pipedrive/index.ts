@@ -7,7 +7,6 @@ const BASE = "https://api.pipedrive.com/api/v2";
 const pipedriveAuth = {
   apiKey: {
     label: "Pipedrive API token",
-    keyUrl: "https://app.pipedrive.com/settings/api",
   },
   domains: ["api.pipedrive.com"],
 };

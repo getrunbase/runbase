@@ -55,7 +55,7 @@ export function SchemaForm({
   apiKey,
 }: {
   // API key nodes: the `apiKey` input names a workspace secret.
-  apiKey?: { label: string; keyUrl?: string };
+  apiKey?: { label: string };
   // Block type: OAuth nodes get an account selector.
   type?: string;
   // Inputs with choices loaded from the connected account (dropdowns).
@@ -166,7 +166,6 @@ export function SchemaForm({
         <SecretSelect
           value={String(value.apiKey ?? "")}
           onChange={(n) => set("apiKey", n)}
-          keyUrl={apiKey.keyUrl}
           placeholder={tf("apiKeyPlaceholder")}
         />
       )}

@@ -74,8 +74,7 @@
     "newDescription": "La valeur est chiffrée et ne sera plus jamais affichée, même à votre IA. Seul son nom est conservé ici.",
     "value": "Valeur",
     "missing": "L'identifiant {name} n'existe pas dans ce workspace.",
-    "insert": "Insérer un identifiant",
-    "getKey": "Obtenir votre clé"
+    "insert": "Insérer un identifiant"
   },
   "connectionPicker": {
     "placeholder": "Choisir un compte {provider}",

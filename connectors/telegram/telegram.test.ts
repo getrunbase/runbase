@@ -87,7 +87,7 @@ test("telegram.send_message: manifest (API key, domain, required input)", async 
   assert.deepEqual(m.auth, {
     secrets: [],
     domains: ["api.telegram.org"],
-    apiKey: { label: "Telegram bot token", keyUrl: "https://t.me/BotFather" },
+    apiKey: { label: "Telegram bot token" },
   });
   await assert.rejects(sendMessage.execute({ text: "y" }), /invalid input/);
   await assert.rejects(

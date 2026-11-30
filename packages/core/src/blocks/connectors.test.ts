@@ -217,7 +217,6 @@ test("apiKey node: the step names a secret, only that one reaches ctx.apiKey", a
   );
   assert.deepEqual("apiKey" in listed! && listed.apiKey, {
     label: "Keyed token",
-    keyUrl: "https://keyed.test/keys",
     input: "apiKey",
   });
   // Nodes with fixed secrets only: no apiKey field.
@@ -243,7 +242,6 @@ test("apiKey node: the step names a secret, only that one reaches ctx.apiKey", a
   const b = (await getBlock(ctx, "node.keyed.whoami"))!;
   assert.deepEqual(b.apiKey, {
     label: "Keyed token",
-    keyUrl: "https://keyed.test/keys",
   });
   const bctx = blockContext(ctx);
   await assert.rejects(

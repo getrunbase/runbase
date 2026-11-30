@@ -204,7 +204,6 @@ test("manifest: API key, domain, options", () => {
     domains: ["api.apify.com"],
     apiKey: {
       label: "Apify API token",
-      keyUrl: "https://console.apify.com/settings/integrations",
     },
   });
   assert.deepEqual(m.options, ["actorId"]);
