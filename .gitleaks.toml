@@ -5,7 +5,8 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+# `[allowlist]` (singular): gitleaks v8.18 (CI image) ignores the `[[allowlists]]` form.
+[allowlist]
 description = "Documented placeholders, never real secrets"
 regexTarget = "match"
 regexes = [
@@ -13,4 +14,8 @@ regexes = [
   '''change-me[\w!-]*''',
   # Truncated Slack token example in the docs ("xoxb-…"), with no secret part.
   '''xoxb-…''',
+  # Fake Apify token of the connector tests (connectors/apify/apify.test.ts). Allowed by
+  # value, not by fingerprint: fingerprints hold the commit SHA, which changes with every
+  # merge and with the synthetic pull request merge commit.
+  '''apify_api_SECRET123''',
 ]
