@@ -125,7 +125,7 @@ test("${id}.hello: greets", async () => {
   assert.deepEqual(r, { branch: "ok", output: { message: "Hello Ada" } });
 });
 `,
-    "README.md": `# ${pkg.name}\n\nNodes, setup (where to create the key, which secret name) and use cases.\n\n\`pnpm test\` runs the unit tests, \`runbase node test\` validates the nodes and the bundle.\n`,
+    "README.md": `# ${pkg.name}\n\nNodes, setup (where to create the key, then pick it in the step) and use cases.\n\n\`pnpm test\` runs the unit tests, \`runbase node test\` validates the nodes and the bundle.\n`,
     LICENSE: `MIT License\n\nCopyright (c) ${new Date().getFullYear()} Runbase contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n`,
   };
   for (const [f, content] of Object.entries(files))

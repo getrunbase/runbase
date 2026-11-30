@@ -28,7 +28,6 @@ function mock(status: number, body: unknown) {
   return { calls, fetch };
 }
 const TOKEN = "apify_api_SECRET123";
-const secrets = { APIFY_TOKEN: TOKEN };
 
 const run = {
   data: {
@@ -45,7 +44,7 @@ test("apify.run_actor: posts the input with a Bearer token", async () => {
   const input = { searchStringsArray: ["dentist"], locationQuery: "Lyon" };
   const r = await runActor.execute(
     { actorId: "compass/crawler-google-places", input, memoryMbytes: 1024 },
-    { fetch, secrets },
+    { fetch, apiKey: TOKEN },
   );
   assert.deepEqual(r.output, {
     runId: "run1",
@@ -72,7 +71,7 @@ test("apify.run_actor: still running run, default empty input", async () => {
   });
   const r = await runActor.execute(
     { actorId: "api_harbor~website-intelligence", waitForFinishSecs: 5 },
-    { fetch, secrets },
+    { fetch, apiKey: TOKEN },
   );
   assert.equal(r.output.status, "RUNNING");
   assert.equal(r.output.finishedAt, null);
@@ -85,7 +84,7 @@ test("apify.run_actor: waitForFinishSecs is bounded to 60", async () => {
   await assert.rejects(
     runActor.execute(
       { actorId: "a~b", waitForFinishSecs: 300 },
-      { fetch, secrets },
+      { fetch, apiKey: TOKEN },
     ),
     /invalid input/,
   );
@@ -104,7 +103,7 @@ test("apify.get_dataset_items: reads clean JSON items", async () => {
   const { calls, fetch } = mock(200, items);
   const r = await getDatasetItems.execute(
     { datasetId: "ds1", limit: 2, offset: 10, fields: ["title", "url"] },
-    { fetch, secrets },
+    { fetch, apiKey: TOKEN },
   );
   assert.deepEqual(r.output, { items, count: 2, offset: 10 });
   assert.equal(calls[0]!.method, "GET");
@@ -120,7 +119,7 @@ test("apify.get_dataset_items: limit max 1000", async () => {
   await assert.rejects(
     getDatasetItems.execute(
       { datasetId: "d", limit: 1001 },
-      { fetch, secrets },
+      { fetch, apiKey: TOKEN },
     ),
     /invalid input/,
   );
@@ -130,7 +129,11 @@ test("options: empty search lists the account's actors", async () => {
   const { calls, fetch } = mock(200, {
     data: { items: [{ username: "me", name: "my-actor", title: "My actor" }] },
   });
-  const opts = await runActor.loadOptions("actorId", {}, { fetch, secrets });
+  const opts = await runActor.loadOptions(
+    "actorId",
+    {},
+    { fetch, apiKey: TOKEN },
+  );
   assert.deepEqual(opts, [
     { value: "me~my-actor", label: "My actor (me/my-actor)" },
   ]);
@@ -152,7 +155,7 @@ test("options: a search queries the Apify Store", async () => {
   const opts = await runActor.loadOptions(
     "actorId",
     { search: "google maps" },
-    { fetch, secrets },
+    { fetch, apiKey: TOKEN },
   );
   assert.deepEqual(opts, [
     {
@@ -174,7 +177,7 @@ test("errors: Apify message surfaced, token redacted", async () => {
     },
   });
   await assert.rejects(
-    runActor.execute({ actorId: "x/y" }, { fetch, secrets }),
+    runActor.execute({ actorId: "x/y" }, { fetch, apiKey: TOKEN }),
     (e: Error) => {
       assert.equal(
         e.message,
@@ -188,17 +191,21 @@ test("errors: Apify message surfaced, token redacted", async () => {
 test("errors: missing token", async () => {
   const { calls, fetch } = mock(200, []);
   await assert.rejects(
-    getDatasetItems.execute({ datasetId: "d" }, { fetch, secrets: {} }),
-    /Apify API token missing: set the APIFY_TOKEN workspace secret/,
+    getDatasetItems.execute({ datasetId: "d" }, { fetch }),
+    /Apify API token missing: pick the API key in the step/,
   );
   assert.equal(calls.length, 0);
 });
 
-test("manifest: secret, domain, options", () => {
+test("manifest: API key, domain, options", () => {
   const m = runActor.manifest();
   assert.deepEqual(m.auth, {
-    secrets: ["APIFY_TOKEN"],
+    secrets: [],
     domains: ["api.apify.com"],
+    apiKey: {
+      label: "Apify API token",
+      keyUrl: "https://console.apify.com/settings/integrations",
+    },
   });
   assert.deepEqual(m.options, ["actorId"]);
   assert.equal(getDatasetItems.manifest().sideEffect, false);
@@ -224,7 +231,7 @@ test("apify.run_actor: input schema is read from the actor's default build", asy
   const s = await runActor.loadSchema(
     "input",
     { actorId: "compass/crawler-google-places" },
-    { fetch, secrets: { APIFY_TOKEN: "t" } },
+    { fetch, apiKey: "t" },
   );
   assert.equal(
     urls[0],
@@ -242,7 +249,7 @@ test("apify.run_actor: no actor picked gives an empty schema without a call", as
       fetch: async () => {
         throw new Error("no call expected");
       },
-      secrets: { APIFY_TOKEN: "t" },
+      apiKey: "t",
     },
   );
   assert.deepEqual(s, { type: "object", properties: {} });

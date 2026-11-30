@@ -4,9 +4,11 @@ import { z } from "zod";
 import { defineNode, type NodeContext } from "@getrunbase/node-sdk";
 
 const BASE = "https://api.pipedrive.com/api/v2";
-const SECRET_NAME = "PIPEDRIVE_API_TOKEN";
 const pipedriveAuth = {
-  secrets: [SECRET_NAME],
+  apiKey: {
+    label: "Pipedrive API token",
+    keyUrl: "https://app.pipedrive.com/settings/api",
+  },
   domains: ["api.pipedrive.com"],
 };
 const enc = encodeURIComponent;
@@ -87,10 +89,10 @@ function readRateLimit(headers: Headers): RateLimitMetadata {
 }
 
 function requireToken(ctx: NodeContext): string {
-  const token = ctx.secrets[SECRET_NAME]?.trim() ?? "";
+  const token = ctx.apiKey.trim();
   if (!token) {
     throw new Error(
-      `Pipedrive API token missing: set the ${SECRET_NAME} workspace secret`,
+      "Pipedrive API token missing: pick the API key in the step",
     );
   }
   return token;

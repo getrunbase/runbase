@@ -7,7 +7,8 @@ Un **connecteur** est un paquet qui exporte un ou plusieurs nœuds. Chaque nœud
 devient un nœud de workflow nommé `node.<id>`, listé dans la
 [référence des nœuds](/docs/reference/nodes). Les nœuds s'exécutent dans le bac
 à sable des fonctions : pas de disque, pas de variables d'environnement, un
-réseau limité aux domaines déclarés et des secrets limités aux noms déclarés.
+réseau limité aux domaines déclarés, et seulement la clé API choisie dans
+l'étape.
 
 ## Structure du paquet
 
@@ -52,11 +53,19 @@ export const createTicket = defineNode({
   description: "Creates a support ticket in Acme.",
   inputs: z.object({ title: z.string().min(1), body: z.string() }),
   outputs: z.object({ id: z.string() }),
-  auth: { secrets: ["ACME_TOKEN"], domains: ["api.acme.com"] },
+  auth: {
+    apiKey: {
+      label: "Acme API key",
+      keyUrl: "https://app.acme.com/settings/api",
+    },
+    domains: ["api.acme.com"],
+  },
   run: async (input, ctx) => {
+    if (!ctx.apiKey)
+      throw new Error("Acme API key missing: pick the API key in the step");
     const res = await ctx.fetch("https://api.acme.com/tickets", {
       method: "POST",
-      headers: { authorization: `Bearer ${ctx.secrets.ACME_TOKEN}` },
+      headers: { authorization: `Bearer ${ctx.apiKey}` },
       body: JSON.stringify(input),
     });
     if (!res.ok) throw new Error(`Acme failed (${res.status})`);
@@ -76,14 +85,41 @@ export default [createTicket];
 - `examples` sont joués par `runbase node test` sans réseau : `ctx.fetch`
   refuse tout appel. Ajoutez-en seulement aux nœuds qui ne font aucune
   requête. Testez les nœuds qui appellent une API dans `<slug>.test.ts` avec
-  un `fetch` simulé (`execute(input, { fetch, secrets })`), comme
+  un `fetch` simulé (`execute(input, { fetch, apiKey: "test-key" })`), comme
   `connectors/slack/slack.test.ts`.
+
+## Clés API
+
+Un connecteur ne nomme jamais de secret. Déclarez ce qu'est la clé avec
+`auth.apiKey`, et lisez sa valeur dans `ctx.apiKey`, comme un argument de
+fonction classique :
+
+- `label` décrit la clé (par exemple `"Acme API key"`). Le formulaire de
+  l'étape l'affiche à côté du champ.
+- `keyUrl` (facultatif) est la page où l'utilisateur crée la clé. Le
+  formulaire de l'étape affiche un lien « Obtenir votre clé ».
+- `defineNode` ajoute au nœud une entrée `apiKey` : le **nom** du secret du
+  workspace qui contient la clé, jamais sa valeur. `apiKey` est un nom
+  d'entrée réservé.
+- Les utilisateurs rangent leurs clés dans **Paramètres › Secrets**, sous le
+  nom de leur choix. Dans l'étape, ils en choisissent une dans le champ de clé
+  API, ou en créent une depuis ce champ. Plusieurs comptes d'un même service
+  cohabitent : chaque étape choisit sa clé.
+- Les agents remplissent la même entrée via MCP : `secrets.list` renvoie les
+  noms des secrets (jamais les valeurs), puis l'agent écrit
+  `"apiKey": "<nom du secret>"` dans l'entrée de l'étape.
+- Avant chaque exécution, Runbase déchiffre seulement ce secret et le passe
+  dans `ctx.apiKey`, à `run` et aux chargeurs d'options et de schémas. Il vaut
+  `""` quand aucune clé n'est choisie : levez alors une erreur claire qui
+  demande de choisir la clé API dans l'étape.
+- N'écrivez jamais de nom de secret fixe comme `ACME_TOKEN` dans le code, le
+  README ou un message d'erreur.
 
 ## Connexions OAuth
 
 Les connecteurs contribués utilisent une clé API, sauf si leur issue demande
 OAuth. Pour les services qui demandent une connexion (Google, Microsoft…), déclarez
-`auth.oauth` au lieu d'un secret de clé API :
+`auth.oauth` au lieu de `auth.apiKey` :
 
 ```ts
 auth: {

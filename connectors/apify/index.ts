@@ -4,8 +4,13 @@ import { z } from "zod";
 import { defineNode, type NodeContext } from "@getrunbase/node-sdk";
 
 const BASE = "https://api.apify.com/v2";
-const SECRET_NAME = "APIFY_TOKEN";
-const apifyAuth = { secrets: [SECRET_NAME], domains: ["api.apify.com"] };
+const apifyAuth = {
+  apiKey: {
+    label: "Apify API token",
+    keyUrl: "https://console.apify.com/settings/integrations",
+  },
+  domains: ["api.apify.com"],
+};
 const enc = encodeURIComponent;
 
 // Replace raw and URL-encoded token occurrences before exposing any message.
@@ -18,11 +23,9 @@ function redactToken(text: string, token: string): string {
 }
 
 function requireToken(ctx: NodeContext): string {
-  const token = ctx.secrets[SECRET_NAME]?.trim() ?? "";
+  const token = ctx.apiKey.trim();
   if (!token)
-    throw new Error(
-      `Apify API token missing: set the ${SECRET_NAME} workspace secret`,
-    );
+    throw new Error("Apify API token missing: pick the API key in the step");
   return token;
 }
 

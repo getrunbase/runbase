@@ -67,7 +67,7 @@ Each actor documents its full input on its Apify page, under **Input**.
 ## Connect your Apify account
 
 1. In the [Apify console](https://console.apify.com), open **Settings › API & Integrations** and copy your personal API token.
-2. In Runbase, store it in **Settings › Secrets** under the name `APIFY_TOKEN`.
+2. In the Apify step, open the **Apify API token** field and pick the secret that holds your token, or create one there. Name it as you like, for example `Apify marketing`. Agents set the same field through MCP with the secret name.
 
 Runbase sends the token only to `api.apify.com`, and never shows it in errors. You can disconnect anytime: revoke the token in Apify, or delete the secret in Runbase.
 

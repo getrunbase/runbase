@@ -1,7 +1,7 @@
 // Pipedrive connector tests against a mocked fetch (no network calls).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nodesOf } from "@getrunbase/node-sdk";
+import { API_KEY_SECRET, nodesOf } from "@getrunbase/node-sdk";
 import { connectorRuntime } from "@getrunbase/node-sdk/runtime";
 import allNodes, {
   PipedriveApiError,
@@ -24,7 +24,6 @@ type Reply = {
 };
 
 const TEST_SECRET = "pd-mock-secret";
-const SECRETS = { PIPEDRIVE_API_TOKEN: TEST_SECRET };
 
 function normalizeHeaders(
   input: HeadersInit | undefined,
@@ -59,7 +58,7 @@ function mock(...replies: Reply[]) {
   return { calls, fetch };
 }
 
-test("manifest: all nodes declare PIPEDRIVE_API_TOKEN, api.pipedrive.com, no OAuth", () => {
+test("manifest: all nodes declare an API key, api.pipedrive.com, no OAuth", () => {
   const nodes = nodesOf({ default: allNodes });
   assert.deepEqual(
     nodes.map((n) => n.id),
@@ -68,8 +67,12 @@ test("manifest: all nodes declare PIPEDRIVE_API_TOKEN, api.pipedrive.com, no OAu
   for (const node of nodes) {
     const m = node.manifest();
     assert.deepEqual(m.auth, {
-      secrets: ["PIPEDRIVE_API_TOKEN"],
+      secrets: [],
       domains: ["api.pipedrive.com"],
+      apiKey: {
+        label: "Pipedrive API token",
+        keyUrl: "https://app.pipedrive.com/settings/api",
+      },
     });
     assert.deepEqual(m.branches, ["ok"]);
   }
@@ -109,7 +112,7 @@ test("runtime: exposes all manifests and executes a node with x-api-token header
     );
     const result = await rt(
       { __runbase: "run", node: "pipedrive.search", input: { term: "Acme" } },
-      { secrets: SECRETS },
+      { secrets: { [API_KEY_SECRET]: TEST_SECRET } },
     );
     assert.deepEqual(result, {
       branch: "ok",
@@ -123,18 +126,15 @@ test("runtime: exposes all manifests and executes a node with x-api-token header
   assert.equal(seen[0]!.url.includes(TEST_SECRET), false);
 });
 
-test("auth: rejects missing or whitespace-only PIPEDRIVE_API_TOKEN without calling fetch", async () => {
+test("auth: rejects a missing or whitespace-only API key without calling fetch", async () => {
   const { calls, fetch } = mock({ status: 200, body: { success: true } });
   await assert.rejects(
-    search.execute({ term: "Acme" }, { fetch, secrets: {} }),
-    /PIPEDRIVE_API_TOKEN/,
+    search.execute({ term: "Acme" }, { fetch }),
+    /pick the API key in the step/,
   );
   await assert.rejects(
-    createDeal.execute(
-      { title: "Renewal" },
-      { fetch, secrets: { PIPEDRIVE_API_TOKEN: "   " } },
-    ),
-    /PIPEDRIVE_API_TOKEN/,
+    createDeal.execute({ title: "Renewal" }, { fetch, apiKey: "   " }),
+    /pick the API key in the step/,
   );
   assert.equal(calls.length, 0);
 });
@@ -166,7 +166,7 @@ test("pipedrive.upsert_person: creates a new person when search finds no match",
       ownerId: 7,
       visibleTo: 3,
     },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res, {
@@ -241,7 +241,7 @@ test("pipedrive.upsert_person: updates existing person matched case-insensitivel
 
   const res = await upsertPerson.execute(
     { email: "  ada@example.com ", name: " Ada Updated " },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res, {
@@ -339,7 +339,7 @@ test("pipedrive.upsert_person: preserves existing emails and appends new phone w
       name: "Ada Updated",
       phone: "+33633333333",
     },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.equal(res.output.created, false);
@@ -414,7 +414,7 @@ test("pipedrive.upsert_person: does not duplicate an existing phone on update", 
 
   await upsertPerson.execute(
     { email: "ada@example.com", name: "Ada", phone: "+33611111111" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.equal(calls.length, 3);
@@ -471,7 +471,7 @@ test("pipedrive.upsert_person: sets primary when appending first phone to existi
 
   await upsertPerson.execute(
     { email: "ada@example.com", name: "Ada", phone: "+33699999999" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   const patchBody = JSON.parse(calls[2]!.body) as Record<string, unknown>;
@@ -517,7 +517,7 @@ test("pipedrive.upsert_person: ignores search results whose email is not an exac
 
   const res = await upsertPerson.execute(
     { email: "ada@example.com", name: "Ada Exact" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.equal(res.output.id, 56);
@@ -565,7 +565,7 @@ test("pipedrive.upsert_person: matches primary_email and handles nested org_id o
 
   const res = await upsertPerson.execute(
     { email: "grace@navy.mil", name: "Grace Hopper" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res.output, {
@@ -588,7 +588,7 @@ test("pipedrive.upsert_person: URL-encodes emails containing + and special chara
 
   await upsertPerson.execute(
     { email: "lead+promo@acme.io", name: "Lead" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.match(calls[0]!.url, /term=lead%2Bpromo%40acme\.io/);
@@ -603,28 +603,28 @@ test("pipedrive.upsert_person: validates email, name, visibleTo and missing resp
   await assert.rejects(
     upsertPerson.execute(
       { email: "not-an-email", name: "Ada" },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /valid email address/,
   );
   await assert.rejects(
     upsertPerson.execute(
       { email: "ada@example.com", name: "   " },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /name cannot be blank/,
   );
   await assert.rejects(
     upsertPerson.execute(
       { email: "ada@example.com", name: "Ada", phone: "   " },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /phone cannot be blank/,
   );
   await assert.rejects(
     upsertPerson.execute(
       { email: "ada@example.com", name: "Ada", visibleTo: 9 },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /invalid input/,
   );
@@ -637,7 +637,7 @@ test("pipedrive.upsert_person: validates email, name, visibleTo and missing resp
   await assert.rejects(
     upsertPerson.execute(
       { email: "ada@example.com", name: "No ID" },
-      { fetch: missingIdMock.fetch, secrets: SECRETS },
+      { fetch: missingIdMock.fetch, apiKey: TEST_SECRET },
     ),
     /without a numeric id/,
   );
@@ -663,7 +663,7 @@ test("pipedrive.create_deal: creates a minimal deal with default status open", a
 
   const res = await createDeal.execute(
     { title: "  Starter Plan  " },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res, {
@@ -720,7 +720,7 @@ test("pipedrive.create_deal: maps all optional fields and uppercases ISO currenc
       status: "won",
       expectedCloseDate: "2026-12-31",
     },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res.output, {
@@ -767,7 +767,7 @@ test("pipedrive.create_deal: accepts zero value and nested v1-style reference ob
 
   const res = await createDeal.execute(
     { title: "Pilot Deal", value: 0, currency: "USD" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res.output, {
@@ -791,7 +791,7 @@ test("pipedrive.create_deal: accepts zero value and nested v1-style reference ob
   });
   await createDeal.execute(
     { title: "Leap Deal", expectedCloseDate: "2028-02-29" },
-    { fetch: leapMock.fetch, secrets: SECRETS },
+    { fetch: leapMock.fetch, apiKey: TEST_SECRET },
   );
   assert.equal(
     JSON.parse(leapMock.calls[0]!.body).expected_close_date,
@@ -806,27 +806,27 @@ test("pipedrive.create_deal: validates title, value, currency, expectedCloseDate
   });
 
   await assert.rejects(
-    createDeal.execute({ title: "   " }, { fetch, secrets: SECRETS }),
+    createDeal.execute({ title: "   " }, { fetch, apiKey: TEST_SECRET }),
     /title cannot be blank/,
   );
   await assert.rejects(
     createDeal.execute(
       { title: "Deal", value: -10 },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /invalid input/,
   );
   await assert.rejects(
     createDeal.execute(
       { title: "Deal", currency: "12A" },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /3-letter ISO code/,
   );
   await assert.rejects(
     createDeal.execute(
       { title: "Deal", expectedCloseDate: "31-12-2026" },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /YYYY-MM-DD/,
   );
@@ -840,7 +840,7 @@ test("pipedrive.create_deal: validates title, value, currency, expectedCloseDate
     await assert.rejects(
       createDeal.execute(
         { title: "Deal", expectedCloseDate: invalidDate },
-        { fetch, secrets: SECRETS },
+        { fetch, apiKey: TEST_SECRET },
       ),
       /valid YYYY-MM-DD date/,
     );
@@ -848,14 +848,14 @@ test("pipedrive.create_deal: validates title, value, currency, expectedCloseDate
   await assert.rejects(
     createDeal.execute(
       { title: "Deal", status: "archived" },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /invalid input/,
   );
   assert.equal(calls.length, 0);
 
   await assert.rejects(
-    createDeal.execute({ title: "No ID" }, { fetch, secrets: SECRETS }),
+    createDeal.execute({ title: "No ID" }, { fetch, apiKey: TEST_SECRET }),
     /without a numeric id/,
   );
 });
@@ -907,7 +907,7 @@ test("pipedrive.search: searches persons, organizations and deals and normalizes
 
   const res = await search.execute(
     { term: "Acme" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
 
   assert.deepEqual(res, {
@@ -1001,7 +1001,7 @@ test("pipedrive.search: deduplicates itemTypes, forwards exactMatch, limit and c
       exactMatch: true,
       limit: 25,
     },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
   assert.equal(page1.output.nextCursor, "next+cursor/2==");
 
@@ -1013,7 +1013,7 @@ test("pipedrive.search: deduplicates itemTypes, forwards exactMatch, limit and c
       limit: 25,
       cursor: page1.output.nextCursor!,
     },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
   assert.equal(page2.output.nextCursor, null);
 
@@ -1034,7 +1034,7 @@ test("pipedrive.search: encodes query terms containing &, /, spaces and unicode"
     body: { success: true, data: { items: [] } },
   });
 
-  await search.execute({ term: "R&D / Café" }, { fetch, secrets: SECRETS });
+  await search.execute({ term: "R&D / Café" }, { fetch, apiKey: TEST_SECRET });
 
   const url = new URL(calls[0]!.url);
   assert.equal(url.searchParams.get("term"), "R&D / Café");
@@ -1058,7 +1058,7 @@ test("pipedrive.search: skips malformed entries without numeric ids", async () =
 
   const res = await search.execute(
     { term: "Valid" },
-    { fetch, secrets: SECRETS },
+    { fetch, apiKey: TEST_SECRET },
   );
   assert.equal(res.output.items.length, 1);
   assert.equal(res.output.items[0]!.id, 7);
@@ -1072,26 +1072,29 @@ test("pipedrive.search: validates term length, itemTypes and limit bounds", asyn
   });
 
   await assert.rejects(
-    search.execute({ term: "a" }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "a" }, { fetch, apiKey: TEST_SECRET }),
     /at least 2 characters/,
   );
   await assert.rejects(
-    search.execute({ term: "   " }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "   " }, { fetch, apiKey: TEST_SECRET }),
     /at least 2 characters/,
   );
   await assert.rejects(
     search.execute(
       { term: "Acme", itemTypes: [] },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     /invalid input/,
   );
   await assert.rejects(
-    search.execute({ term: "Acme", limit: 101 }, { fetch, secrets: SECRETS }),
+    search.execute(
+      { term: "Acme", limit: 101 },
+      { fetch, apiKey: TEST_SECRET },
+    ),
     /invalid input/,
   );
   await assert.rejects(
-    search.execute({ term: "Acme", limit: 0 }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "Acme", limit: 0 }, { fetch, apiKey: TEST_SECRET }),
     /invalid input/,
   );
   assert.equal(calls.length, 0);
@@ -1108,7 +1111,7 @@ test("errors: surfaces JSON error and error_info with HTTP status", async () => 
   });
 
   await assert.rejects(
-    createDeal.execute({ title: "Demo" }, { fetch, secrets: SECRETS }),
+    createDeal.execute({ title: "Demo" }, { fetch, apiKey: TEST_SECRET }),
     (err: unknown) => {
       assert.ok(err instanceof PipedriveApiError);
       assert.equal(err.status, 401);
@@ -1128,7 +1131,7 @@ test("errors: surfaces non-JSON HTTP failure body", async () => {
   });
 
   await assert.rejects(
-    search.execute({ term: "Acme" }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "Acme" }, { fetch, apiKey: TEST_SECRET }),
     /Pipedrive API failed \(502 Bad Gateway upstream\)/,
   );
 });
@@ -1142,7 +1145,7 @@ test("errors: surfaces HTTP 200 payload with success=false", async () => {
   await assert.rejects(
     createDeal.execute(
       { title: "Demo", stageId: 999 },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     (err: unknown) => {
       assert.ok(err instanceof PipedriveApiError);
@@ -1160,7 +1163,7 @@ test("errors: surfaces invalid JSON on 200 OK response", async () => {
   });
 
   await assert.rejects(
-    search.execute({ term: "Acme" }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "Acme" }, { fetch, apiKey: TEST_SECRET }),
     /Pipedrive API returned invalid JSON \(200/,
   );
 });
@@ -1176,10 +1179,7 @@ test("security: redacts raw and URL-encoded API token from HTTP errors", async (
   });
 
   await assert.rejects(
-    search.execute(
-      { term: "Acme" },
-      { fetch, secrets: { PIPEDRIVE_API_TOKEN: specialToken } },
-    ),
+    search.execute({ term: "Acme" }, { fetch, apiKey: specialToken }),
     (err: unknown) => {
       assert.ok(err instanceof Error);
       assert.equal(err.message.includes(specialToken), false);
@@ -1201,7 +1201,7 @@ test("security: redacts API token from invalid JSON and fetch network errors", a
       { term: "Acme" },
       {
         fetch: badJsonMock.fetch,
-        secrets: { PIPEDRIVE_API_TOKEN: secretToken },
+        apiKey: secretToken,
       },
     ),
     (err: unknown) => {
@@ -1218,7 +1218,7 @@ test("security: redacts API token from invalid JSON and fetch network errors", a
   await assert.rejects(
     createDeal.execute(
       { title: "Demo" },
-      { fetch: throwingFetch, secrets: { PIPEDRIVE_API_TOKEN: secretToken } },
+      { fetch: throwingFetch, apiKey: secretToken },
     ),
     (err: unknown) => {
       assert.ok(err instanceof Error);
@@ -1245,7 +1245,7 @@ test("rate limit 429: exposes Retry-After seconds and x-ratelimit-* metadata", a
   });
 
   await assert.rejects(
-    search.execute({ term: "Acme" }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "Acme" }, { fetch, apiKey: TEST_SECRET }),
     (err: unknown) => {
       assert.ok(err instanceof PipedriveApiError);
       assert.equal(err.status, 429);
@@ -1276,7 +1276,7 @@ test("rate limit 429: falls back to x-ratelimit-reset when Retry-After is absent
   });
 
   await assert.rejects(
-    createDeal.execute({ title: "Burst" }, { fetch, secrets: SECRETS }),
+    createDeal.execute({ title: "Burst" }, { fetch, apiKey: TEST_SECRET }),
     (err: unknown) => {
       assert.ok(err instanceof PipedriveApiError);
       assert.equal(err.status, 429);
@@ -1299,7 +1299,7 @@ test("rate limit 429: parses HTTP-date Retry-After header", async () => {
   });
 
   await assert.rejects(
-    search.execute({ term: "Acme" }, { fetch, secrets: SECRETS }),
+    search.execute({ term: "Acme" }, { fetch, apiKey: TEST_SECRET }),
     (err: unknown) => {
       assert.ok(err instanceof PipedriveApiError);
       assert.equal(err.status, 429);
@@ -1323,7 +1323,7 @@ test("rate limit 429: handles missing rate-limit headers gracefully", async () =
   await assert.rejects(
     upsertPerson.execute(
       { email: "ada@example.com", name: "Ada" },
-      { fetch, secrets: SECRETS },
+      { fetch, apiKey: TEST_SECRET },
     ),
     (err: unknown) => {
       assert.ok(err instanceof PipedriveApiError);

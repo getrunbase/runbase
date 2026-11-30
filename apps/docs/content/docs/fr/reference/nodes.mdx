@@ -1137,6 +1137,108 @@ Branches : `ok`, `error`.
 
 ## Nœuds de connecteurs
 
+### node.apify.get_dataset_items
+
+**Lire les éléments d'un dataset Apify**. Lit les éléments d'un dataset Apify, comme le defaultDatasetId d'une exécution.
+
+Branches : `ok`.
+
+#### Entrée
+
+| Nom         | Type    | Requis | Description                                                                |
+| ----------- | ------- | ------ | -------------------------------------------------------------------------- |
+| `datasetId` | string  | oui    |                                                                            |
+| `limit`     | integer | non    |                                                                            |
+| `offset`    | integer | non    |                                                                            |
+| `fields`    | array   | non    |                                                                            |
+| `apiKey`    | string  | non    | Nom du secret du workspace qui contient le token API Apify (pas la valeur) |
+
+#### Sortie
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "propertyNames": {
+          "type": "string"
+        },
+        "type": "object",
+        "properties": {},
+        "additionalProperties": {}
+      }
+    },
+    "count": {
+      "type": "number"
+    },
+    "offset": {
+      "type": "number"
+    }
+  },
+  "required": ["items", "count", "offset"],
+  "additionalProperties": false
+}
+```
+
+### node.apify.run_actor
+
+**Lancer un acteur Apify**. Lance un acteur Apify avec une entrée JSON et attend jusqu'à 60 secondes qu'il se termine. Lisez les résultats avec apify.get_dataset_items sur defaultDatasetId ; si le statut est encore RUNNING, lisez-les dans une étape suivante.
+
+Branches : `ok`.
+
+#### Entrée
+
+| Nom                 | Type    | Requis | Description                                                                |
+| ------------------- | ------- | ------ | -------------------------------------------------------------------------- |
+| `actorId`           | string  | oui    | Id de l'acteur, « username~name » ou « username/name »                     |
+| `search`            | string  | non    | Rechercher dans l'Apify Store depuis le sélecteur d'acteur (non envoyé)    |
+| `input`             | object  | non    |                                                                            |
+| `waitForFinishSecs` | integer | non    |                                                                            |
+| `memoryMbytes`      | integer | non    |                                                                            |
+| `timeoutSecs`       | integer | non    |                                                                            |
+| `apiKey`            | string  | non    | Nom du secret du workspace qui contient le token API Apify (pas la valeur) |
+
+#### Sortie
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "runId": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "defaultDatasetId": {
+      "type": "string"
+    },
+    "actorId": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string"
+    },
+    "finishedAt": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": [
+    "runId",
+    "status",
+    "defaultDatasetId",
+    "actorId",
+    "startedAt",
+    "finishedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### node.gmail.send
 
 **Envoyer un email**. Envoie un email depuis le compte Gmail connecté. Donnez text, html ou les deux. threadId (et le Message-ID d'origine dans inReplyTo) l'envoie en réponse dans ce fil.
@@ -1647,18 +1749,19 @@ Branches : `ok`.
 
 #### Entrée
 
-| Nom                 | Type    | Requis | Description                                                            |
-| ------------------- | ------- | ------ | ---------------------------------------------------------------------- |
-| `title`             | string  | oui    | Titre de l'affaire                                                     |
-| `value`             | number  | non    | Montant de l'affaire                                                   |
-| `currency`          | string  | non    | Code devise ISO à trois lettres, par ex. EUR ou USD                    |
-| `personId`          | integer | non    | Identifiant de la personne Pipedrive à associer                        |
-| `organizationId`    | integer | non    | Identifiant de l'organisation Pipedrive à associer                     |
-| `stageId`           | integer | non    | Identifiant de l'étape Pipedrive                                       |
-| `pipelineId`        | integer | non    | Identifiant du pipeline Pipedrive                                      |
-| `ownerId`           | integer | non    | Identifiant de l'utilisateur Pipedrive propriétaire de l'affaire       |
-| `status`            | string  | non    | Statut initial de l'affaire Valeurs possibles : `open`, `won`, `lost`. |
-| `expectedCloseDate` | string  | non    | Date de clôture prévue (AAAA-MM-JJ)                                    |
+| Nom                 | Type    | Requis | Description                                                                    |
+| ------------------- | ------- | ------ | ------------------------------------------------------------------------------ |
+| `title`             | string  | oui    | Titre de l'affaire                                                             |
+| `value`             | number  | non    | Montant de l'affaire                                                           |
+| `currency`          | string  | non    | Code devise ISO à trois lettres, par ex. EUR ou USD                            |
+| `personId`          | integer | non    | Identifiant de la personne Pipedrive à associer                                |
+| `organizationId`    | integer | non    | Identifiant de l'organisation Pipedrive à associer                             |
+| `stageId`           | integer | non    | Identifiant de l'étape Pipedrive                                               |
+| `pipelineId`        | integer | non    | Identifiant du pipeline Pipedrive                                              |
+| `ownerId`           | integer | non    | Identifiant de l'utilisateur Pipedrive propriétaire de l'affaire               |
+| `status`            | string  | non    | Statut initial de l'affaire Valeurs possibles : `open`, `won`, `lost`.         |
+| `expectedCloseDate` | string  | non    | Date de clôture prévue (AAAA-MM-JJ)                                            |
+| `apiKey`            | string  | non    | Nom du secret du workspace qui contient le token API Pipedrive (pas la valeur) |
 
 #### Sortie
 
@@ -1714,13 +1817,14 @@ Branches : `ok`.
 
 #### Entrée
 
-| Nom          | Type    | Requis | Description                                                             |
-| ------------ | ------- | ------ | ----------------------------------------------------------------------- |
-| `term`       | string  | oui    | Terme de recherche (au moins 2 caractères sauf si exactMatch vaut true) |
-| `itemTypes`  | array   | non    | Types d'entités à rechercher                                            |
-| `exactMatch` | boolean | non    | Ne faire correspondre que les valeurs exactes (insensible à la casse)   |
-| `limit`      | integer | non    | Nombre maximal de résultats à renvoyer (1 à 100)                        |
-| `cursor`     | string  | non    | Curseur de pagination renvoyé par une recherche précédente              |
+| Nom          | Type    | Requis | Description                                                                    |
+| ------------ | ------- | ------ | ------------------------------------------------------------------------------ |
+| `term`       | string  | oui    | Terme de recherche (au moins 2 caractères sauf si exactMatch vaut true)        |
+| `itemTypes`  | array   | non    | Types d'entités à rechercher                                                   |
+| `exactMatch` | boolean | non    | Ne faire correspondre que les valeurs exactes (insensible à la casse)          |
+| `limit`      | integer | non    | Nombre maximal de résultats à renvoyer (1 à 100)                               |
+| `cursor`     | string  | non    | Curseur de pagination renvoyé par une recherche précédente                     |
+| `apiKey`     | string  | non    | Nom du secret du workspace qui contient le token API Pipedrive (pas la valeur) |
 
 #### Sortie
 
@@ -1817,6 +1921,7 @@ Branches : `ok`.
 | `organizationId` | integer | non    | Identifiant de l'organisation Pipedrive à associer                                                      |
 | `ownerId`        | integer | non    | Identifiant de l'utilisateur Pipedrive propriétaire de la personne                                      |
 | `visibleTo`      | integer | non    | Niveau de visibilité (1 propriétaire, 3 toute l'entreprise, 5 propriétaire et abonnés, 7 tout le monde) |
+| `apiKey`         | string  | non    | Nom du secret du workspace qui contient le token API Pipedrive (pas la valeur)                          |
 
 #### Sortie
 
@@ -1886,11 +1991,12 @@ Branches : `ok`.
 
 #### Entrée
 
-| Nom         | Type   | Requis | Description                                           |
-| ----------- | ------ | ------ | ----------------------------------------------------- |
-| `chatId`    | union  | oui    |                                                       |
-| `text`      | string | oui    |                                                       |
-| `parseMode` | string | non    | Valeurs possibles : `MarkdownV2`, `HTML`, `Markdown`. |
+| Nom         | Type   | Requis | Description                                                                      |
+| ----------- | ------ | ------ | -------------------------------------------------------------------------------- |
+| `chatId`    | union  | oui    |                                                                                  |
+| `text`      | string | oui    |                                                                                  |
+| `parseMode` | string | non    | Valeurs possibles : `MarkdownV2`, `HTML`, `Markdown`.                            |
+| `apiKey`    | string | non    | Nom du secret du workspace qui contient le token du bot Telegram (pas la valeur) |
 
 #### Sortie
 

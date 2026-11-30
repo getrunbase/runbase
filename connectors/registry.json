@@ -16,12 +16,14 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "APIFY_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.apify.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Apify API token",
+              "keyUrl": "https://console.apify.com/settings/integrations"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59,6 +61,10 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Apify API token (not the value)",
+                "type": "string"
               }
             },
             "required": [
@@ -117,12 +123,14 @@
           ],
           "sideEffect": false,
           "auth": {
-            "secrets": [
-              "APIFY_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.apify.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Apify API token",
+              "keyUrl": "https://console.apify.com/settings/integrations"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -150,6 +158,10 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Apify API token (not the value)",
+                "type": "string"
               }
             },
             "required": [
@@ -1396,12 +1408,14 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "PIPEDRIVE_API_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.pipedrive.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Pipedrive API token",
+              "keyUrl": "https://app.pipedrive.com/settings/api"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1439,6 +1453,10 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 7
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+                "type": "string"
               }
             },
             "required": [
@@ -1498,12 +1516,14 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "PIPEDRIVE_API_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.pipedrive.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Pipedrive API token",
+              "keyUrl": "https://app.pipedrive.com/settings/api"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1567,6 +1587,10 @@
               },
               "expectedCloseDate": {
                 "description": "Expected close date (YYYY-MM-DD)",
+                "type": "string"
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Pipedrive API token (not the value)",
                 "type": "string"
               }
             },
@@ -1640,12 +1664,14 @@
           ],
           "sideEffect": false,
           "auth": {
-            "secrets": [
-              "PIPEDRIVE_API_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.pipedrive.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Pipedrive API token",
+              "keyUrl": "https://app.pipedrive.com/settings/api"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1690,6 +1716,10 @@
                 "description": "Pagination cursor returned by a previous search",
                 "type": "string",
                 "minLength": 1
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+                "type": "string"
               }
             },
             "required": [
@@ -1880,12 +1910,14 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "TELEGRAM_BOT_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.telegram.org"
-            ]
+            ],
+            "apiKey": {
+              "label": "Telegram bot token",
+              "keyUrl": "https://t.me/BotFather"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1916,6 +1948,10 @@
                   "HTML",
                   "Markdown"
                 ]
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Telegram bot token (not the value)",
+                "type": "string"
               }
             },
             "required": [

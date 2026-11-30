@@ -21,7 +21,7 @@ Runbase does not receive Telegram messages today. To react to Telegram events, p
 ## Connect your bot
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot` and follow the steps. BotFather replies with a token like `123456789:AA...`.
-2. In Runbase, store the token in **Settings › Secrets** under the name `TELEGRAM_BOT_TOKEN`.
+2. In the Telegram step, open the **Telegram bot token** field and pick the secret that holds the token, or create one there. Name it as you like, for example `Support bot`. Agents set the same field through MCP with the secret name.
 3. Find the chat id:
    - for yourself: send any message to your bot, then open `https://api.telegram.org/bot<token>/getUpdates` and read `message.chat.id`;
    - for a group: add the bot to the group, send a message there and read the id the same way (group ids start with `-`);

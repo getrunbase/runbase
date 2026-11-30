@@ -2,14 +2,15 @@
 import { z } from "zod";
 import { defineNode } from "@getrunbase/node-sdk";
 
-const TOKEN = "TELEGRAM_BOT_TOKEN";
-
 export const sendMessage = defineNode({
   id: "telegram.send_message",
   label: "Send a Telegram message",
   description:
     "Sends a message from a Telegram bot to a chat. chatId is a numeric chat id or @channelusername. parseMode formats the text (MarkdownV2, HTML or Markdown).",
-  auth: { secrets: [TOKEN], domains: ["api.telegram.org"] },
+  auth: {
+    apiKey: { label: "Telegram bot token", keyUrl: "https://t.me/BotFather" },
+    domains: ["api.telegram.org"],
+  },
   inputs: z.object({
     chatId: z.union([z.string().min(1), z.number().int()]),
     text: z.string().min(1).max(4096),
@@ -17,8 +18,11 @@ export const sendMessage = defineNode({
   }),
   outputs: z.object({ messageId: z.number() }),
   run: async ({ chatId, text, parseMode }, ctx) => {
-    const token = ctx.secrets[TOKEN];
-    if (!token) throw new Error(`${TOKEN} is not set in the workspace secrets`);
+    const token = ctx.apiKey.trim();
+    if (!token)
+      throw new Error(
+        "Telegram bot token missing: pick the API key in the step",
+      );
     // The token is part of the URL: never put the URL in an error message.
     const res = await ctx.fetch(
       `https://api.telegram.org/bot${token}/sendMessage`,
