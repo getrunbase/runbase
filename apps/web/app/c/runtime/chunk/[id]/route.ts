@@ -14,7 +14,10 @@ export async function GET(
     headers: {
       "content-type": "text/javascript; charset=utf-8",
       "x-content-type-options": "nosniff",
-      "cache-control": "private, max-age=300",
+      "cache-control":
+        process.env.NODE_ENV === "development"
+          ? "no-store"
+          : "private, max-age=300",
     },
   });
 }

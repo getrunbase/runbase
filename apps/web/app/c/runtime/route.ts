@@ -39,7 +39,10 @@ export async function GET(req: Request) {
       ),
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
-      "cache-control": "private, max-age=300",
+      "cache-control":
+        process.env.NODE_ENV === "development"
+          ? "no-store"
+          : "private, max-age=300",
     },
   });
 }
