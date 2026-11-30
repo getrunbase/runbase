@@ -408,6 +408,7 @@ export async function runLogged(
         logs: redact(logs, opts.secrets),
         error,
         durationMs: Date.now() - started,
+        untrusted: opts.visitor === true,
       }),
     ).catch(() => {});
   }

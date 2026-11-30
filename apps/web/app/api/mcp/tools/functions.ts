@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "@getrunbase/core/tenant";
 import { notFound, requireConfirm } from "@getrunbase/core/errors";
+import { UNTRUSTED_NOTICE } from "@getrunbase/core/untrusted";
 import {
   functionInputSchema,
   functionsService,
@@ -195,7 +196,17 @@ export function defineFunctionTools(server: McpServer, ctx: TenantContext) {
         limit: z.number().int().min(1).max(200).optional(),
       }),
     },
-    (f) => run(() => functionsService.logs(ctx, f)),
+    (f) =>
+      run(async () => {
+        const page = await functionsService.logs(ctx, f);
+        // Visitor calls (#203): logs and error may hold visitor text.
+        return {
+          ...page,
+          items: page.items.map((l) =>
+            l.untrusted ? { ...l, notice: UNTRUSTED_NOTICE } : l,
+          ),
+        };
+      }),
   );
 
   // Code components: TSX compiled (esbuild) and tested without being stored; a

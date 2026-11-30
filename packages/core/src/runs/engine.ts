@@ -259,7 +259,13 @@ async function runStep(job: Job<StepJob>) {
           key,
           checkpoint: checkpoint(ctx, runId, `${path}:${n}`),
           scope,
-          run: { ...ref, stepId: step.id },
+          run: {
+            ...ref,
+            stepId: step.id,
+            untrusted:
+              (run.input as { untrusted?: boolean } | null)?.untrusted ===
+              true,
+          },
           engine: blockEngine(ctx, startSubWorkflow(ctx)),
         }),
       ),

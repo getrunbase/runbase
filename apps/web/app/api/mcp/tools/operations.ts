@@ -4,6 +4,10 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import type { TenantContext } from "@getrunbase/core/tenant";
 import { runsService } from "@getrunbase/core/runs";
 import { cleanStack, errorsService } from "@getrunbase/core/errors";
+import {
+  UNTRUSTED_NOTICE,
+  untrustedPayload,
+} from "@getrunbase/core/untrusted";
 import { overviewService } from "@getrunbase/core/overview";
 import { workspacesService } from "@getrunbase/core/workspaces";
 import { run } from "./shared";
@@ -129,7 +133,17 @@ export function defineOperationTools(server: McpServer, ctx: TenantContext) {
       run(async () => {
         const e = await errorsService.get(ctx, id);
         // Rows stored before path cleanup: no server path in the payload.
-        return e && { ...e, stack: e.stack ? cleanStack(e.stack) : e.stack };
+        return (
+          e && {
+            ...e,
+            stack: e.stack ? cleanStack(e.stack) : e.stack,
+            // Visitor payloads (#203): flagged so the agent reads them as data.
+            ...(untrustedPayload(e.payload) && {
+              untrusted: true,
+              notice: UNTRUSTED_NOTICE,
+            }),
+          }
+        );
       }),
   );
   server.registerTool(
