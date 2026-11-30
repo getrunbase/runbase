@@ -198,9 +198,15 @@ export function NestedForm({
             )}
             {f.kind === "enum" && (
               <Choice
-                value={v as string}
+                value={v === undefined ? undefined : String(v)}
                 options={opts(f.options!)}
-                onChange={(x) => set(f.key, x)}
+                // Enum values may be numbers or booleans: store the original.
+                onChange={(x) =>
+                  set(
+                    f.key,
+                    f.schema?.enum?.find((e) => String(e) === x) ?? x,
+                  )
+                }
               />
             )}
             {f.kind === "list" && (
