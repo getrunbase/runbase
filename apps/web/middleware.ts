@@ -68,8 +68,21 @@ function anonymous(req: NextRequest) {
   const res = NextResponse.next({ request: { headers } });
   // Not framable by other sites (clickjacking of a public form).
   res.headers.set("X-Frame-Options", "DENY");
-  res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  res.headers.set("Content-Security-Policy", publicCsp(req.nextUrl.pathname));
   return res;
+}
+
+// CSP of public pages: scripts only from the app itself and from Cloudflare
+// Turnstile (the captcha widget, loaded by the host frame when configured).
+// Next inline bootstrap scripts need 'unsafe-inline'; dev also needs eval.
+// The gateway (/api/public) returns JSON only: framing rule alone.
+export function publicCsp(pathname: string) {
+  if (pathname.startsWith("/api/")) return "frame-ancestors 'none'";
+  const dev = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  return [
+    "frame-ancestors 'none'",
+    `script-src 'self' 'unsafe-inline'${dev} https://challenges.cloudflare.com`,
+  ].join("; ");
 }
 
 async function route(req: NextRequest): Promise<Response> {

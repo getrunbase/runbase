@@ -27,7 +27,6 @@
   "pages.publicUnavailable": "Cette page n'est pas disponible",
   "pages.publicInputTooLarge": "Entrée trop volumineuse : {size} octets (max {max})",
   "pages.publicNeedsPublish": "Publiez la page avant de la rendre publique",
-  "pages.captchaNotConfigured": "Action indisponible : le captcha n'est pas configuré sur ce serveur",
   "pages.captchaRequired": "Vérification captcha requise",
   "pages.captchaFailed": "La vérification captcha a échoué, réessayez",
   "pages.publicInvalidInput": "Données invalides",

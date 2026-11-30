@@ -1,8 +1,9 @@
 // Turnstile (Cloudflare captcha) for public pages (#203): a public function
 // that writes (permissions.records or permissions.events "write") only runs
 // with a valid Turnstile token from the visitor. The token is checked server
-// side with TURNSTILE_SECRET_KEY; without that key, writing public functions
-// are refused (fail closed). Tests swap the verifier with setCaptchaVerifier.
+// side with TURNSTILE_SECRET_KEY. Turnstile is optional: without the keys
+// (self-hosting) the captcha is disabled and the per-IP and per-page rate
+// limits protect alone. Tests swap the verifier with setCaptchaVerifier.
 import { appError } from "../errors/app-error";
 
 export type CaptchaVerifier = (token: string, ip?: string) => Promise<boolean>;
@@ -13,9 +14,10 @@ const MAX_TOKEN = 2048;
 
 export const turnstileSecret = () =>
   process.env.TURNSTILE_SECRET_KEY || undefined;
-// Public site key the gateway gives to the page host to render the widget.
+// Public site key given to the page host to render the widget. Only when
+// the secret is set too: a widget whose tokens are never checked is useless.
 export const turnstileSiteKey = () =>
-  process.env.TURNSTILE_SITE_KEY || undefined;
+  (turnstileSecret() && process.env.TURNSTILE_SITE_KEY) || undefined;
 
 // Default verifier: Cloudflare siteverify. null when no secret is configured.
 const cloudflare =
@@ -66,11 +68,8 @@ export const needsCaptcha = (f: { permissions?: unknown }) => {
 
 export async function assertCaptcha(token: unknown, ip?: string) {
   const v = verifier();
-  if (!v)
-    throw appError(
-      "pages.captchaNotConfigured",
-      "This action is unavailable: the captcha is not configured on this server",
-    );
+  // Captcha disabled (no keys): rate limits only.
+  if (!v) return;
   if (typeof token !== "string" || !token || token.length > MAX_TOKEN)
     throw appError("pages.captchaRequired", "Captcha verification required");
   if (!(await v(token, ip)))

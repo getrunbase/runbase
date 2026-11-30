@@ -26,7 +26,6 @@ const VISIBLE = new Set([
   "pages.publicUnavailable",
   "functions.notPublic",
   "pages.publicInputTooLarge",
-  "pages.captchaNotConfigured",
   "pages.captchaRequired",
   "pages.captchaFailed",
 ]);

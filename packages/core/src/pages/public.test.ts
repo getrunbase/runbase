@@ -285,11 +285,9 @@ test("public call: a writing function needs a valid Turnstile token", async () =
     permissions: { domains: [], secrets: [], records: "write" },
   });
   try {
+    // No keys (self-hosting): captcha disabled, the call runs.
     setCaptchaVerifier(null);
-    await rejects(
-      pub.call(token, "add-lead", { n: 1 }, { captcha: "ok" }),
-      "pages.captchaNotConfigured",
-    );
+    assert.deepEqual(await pub.call(token, "add-lead", { n: 1 }), { n: 1 });
     setCaptchaVerifier(async (t) => t === "ok");
     await rejects(
       pub.call(token, "add-lead", { n: 1 }),

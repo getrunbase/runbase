@@ -37,3 +37,19 @@ test("public pages: no sign-in wall and the session cookie is stripped", async (
     assert.match(fwd, /NEXT_LOCALE=fr/);
   }
 });
+
+test("public pages: CSP allows scripts only from self and Turnstile", async () => {
+  const csp = (await middleware(req("/public/abc"))).headers.get(
+    "content-security-policy",
+  );
+  assert.match(csp ?? "", /frame-ancestors 'none'/);
+  const script = /script-src ([^;]+)/.exec(csp ?? "")?.[1] ?? "";
+  const hosts = script.split(" ").filter((s) => s.startsWith("http"));
+  assert.deepEqual(hosts, ["https://challenges.cloudflare.com"]);
+  assert.equal(
+    (await middleware(req("/api/public/call"))).headers.get(
+      "content-security-policy",
+    ),
+    "frame-ancestors 'none'",
+  );
+});

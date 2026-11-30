@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { publicPagesService } from "@getrunbase/core/pages/public";
+import { turnstileSiteKey } from "@getrunbase/core/pages/turnstile";
 import { PAGE_HOST } from "../../p/[slug]/host";
 import { PublicPage } from "./public-page";
 
@@ -38,7 +39,7 @@ export default async function PublicPageView({
   if (!TOKEN.test(token) || !(await info(token))) notFound();
   return (
     <div className={`flex h-dvh flex-col ${PAGE_HOST}`}>
-      <PublicPage token={token} />
+      <PublicPage token={token} siteKey={turnstileSiteKey()} />
     </div>
   );
 }

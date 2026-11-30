@@ -5,6 +5,7 @@ import {
   assertCaptcha,
   needsCaptcha,
   setCaptchaVerifier,
+  turnstileSiteKey,
   writesData,
 } from "./turnstile";
 
@@ -27,11 +28,26 @@ test("needsCaptcha: writes, outbound HTTP or secrets", () => {
   assert.equal(needsCaptcha({ permissions: { secrets: ["KEY"] } }), true);
 });
 
-test("assertCaptcha: fails closed without a configured verifier", async () => {
+test("assertCaptcha: disabled without keys, no token needed", async () => {
   setCaptchaVerifier(null);
-  await assert.rejects(assertCaptcha("t"), (e) =>
-    code(e) === "pages.captchaNotConfigured" ? true : assert.fail(String(e)),
-  );
+  await assertCaptcha(undefined);
+  await assertCaptcha("t");
+});
+
+test("turnstileSiteKey: only when the secret is set too", () => {
+  const env = { ...process.env };
+  try {
+    process.env.TURNSTILE_SITE_KEY = "site";
+    delete process.env.TURNSTILE_SECRET_KEY;
+    assert.equal(turnstileSiteKey(), undefined);
+    process.env.TURNSTILE_SECRET_KEY = "secret";
+    assert.equal(turnstileSiteKey(), "site");
+  } finally {
+    process.env.TURNSTILE_SITE_KEY = env.TURNSTILE_SITE_KEY;
+    process.env.TURNSTILE_SECRET_KEY = env.TURNSTILE_SECRET_KEY;
+    if (env.TURNSTILE_SITE_KEY === undefined) delete process.env.TURNSTILE_SITE_KEY;
+    if (env.TURNSTILE_SECRET_KEY === undefined) delete process.env.TURNSTILE_SECRET_KEY;
+  }
 });
 
 test("assertCaptcha: token required, verified with the ip", async () => {
