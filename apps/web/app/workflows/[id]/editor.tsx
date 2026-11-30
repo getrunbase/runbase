@@ -255,10 +255,10 @@ export function WorkflowEditor({
             blocks={blocks}
             selected={selected}
             onSelect={setSelected}
-            onConnect={(s, b, t) => setDef(connect(def, s, b, t))}
-            onDisconnect={(s, b, t) => setDef(disconnect(def, s, b, t))}
-            onAddEntry={(t) => setDef(addEntry(def, t))}
-            onRemoveEntry={(t) => setDef(removeEntry(def, t))}
+            onConnect={(s, b, t) => setDef((d) => connect(d, s, b, t))}
+            onDisconnect={(s, b, t) => setDef((d) => disconnect(d, s, b, t))}
+            onAddEntry={(t) => setDef((d) => addEntry(d, t))}
+            onRemoveEntry={(t) => setDef((d) => removeEntry(d, t))}
             onMove={(id, pos) => setDef((d) => moveNode(d, id, pos))}
             onRemove={(ids) => {
               setDef((d) => ids.reduce((acc, id) => removeStep(acc, id), d));
