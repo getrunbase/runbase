@@ -75,6 +75,9 @@ async function bundle(entry: string, format: "iife" | "esm") {
 
 const cache = new Map<string, Promise<string>>();
 function cached(entry: string, format: "iife" | "esm") {
+  // Dev: rebuild on every request, so runtime edits show without a restart
+  // (Next HMR does not reach this esbuild bundle).
+  if (process.env.NODE_ENV === "development") return bundle(entry, format);
   let p = cache.get(entry);
   if (!p) {
     p = bundle(entry, format);
