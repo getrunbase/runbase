@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { NextRequest } from "next/server";
 import { middleware } from "./middleware";
+
+// The /api guard opens a Redis connection (IP rate limit) that keeps the
+// process alive: exit once the file is done, like app/api/hooks/limits.test.ts.
+after(() => setImmediate(() => process.exit(0)));
 
 const req = (path: string, headers: Record<string, string> = {}) =>
   new NextRequest(new URL(path, "http://localhost"), { headers });
