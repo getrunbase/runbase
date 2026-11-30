@@ -7,8 +7,19 @@ description: "The blocks.* tools of the Runbase MCP server, generated from their
 
 ## blocks.list
 
-Catalog of workflow blocks (kind: "block"): type, branches, input and output JSON schemas, including the workspace functions as fn.&lt;name&gt;. Also lists the triggers (kind: "trigger", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).
+Catalog of workflow blocks (kind: "block"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema), including the workspace functions as fn.&lt;name&gt;. Also lists the triggers (kind: "trigger", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).
 
 | Name        | Type   | Required | Description                                      |
 | ----------- | ------ | -------- | ------------------------------------------------ |
+| `workspace` | string | no       | Workspace id or name (default: active workspace) |
+
+## blocks.schema
+
+Live JSON Schema of a dynamic object input of a connector block (listed in `schemas` by blocks.list), computed from the other inputs already chosen (e.g. the input of the picked actor). Fill that input with these fields; nothing is stored, call again when the other inputs change.
+
+| Name        | Type   | Required | Description                                      |
+| ----------- | ------ | -------- | ------------------------------------------------ |
+| `type`      | string | yes      | Block type, e.g. node.apify.run_actor            |
+| `field`     | string | yes      | Input key listed in `schemas`                    |
+| `input`     | object | no       | Inputs already chosen (connection included)      |
 | `workspace` | string | no       | Workspace id or name (default: active workspace) |
