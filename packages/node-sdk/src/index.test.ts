@@ -360,3 +360,73 @@ test("schemas: declared in the manifest, loaded through the runtime and validate
     /schemas.nope is not an input/,
   );
 });
+
+test("apiKey: reserved input, manifest, value passed as ctx.apiKey", async () => {
+  const { API_KEY_INPUT, API_KEY_SECRET } = await import("./index");
+  const node = defineNode({
+    id: "keyed.whoami",
+    inputs: z.object({ q: z.string() }),
+    outputs: z.object({ key: z.string(), name: z.unknown() }),
+    auth: {
+      apiKey: { label: "Keyed token" },
+      domains: ["keyed.dev"],
+    },
+    options: {
+      q: async (_i, ctx) => [{ value: ctx.apiKey, label: "k" }],
+    },
+    run: async (input, ctx) => ({
+      key: ctx.apiKey,
+      name: (input as Record<string, unknown>)[API_KEY_INPUT],
+    }),
+  });
+  const m = node.manifest();
+  assert.deepEqual(m.auth.apiKey, {
+    label: "Keyed token",
+  });
+  const props = (m.inputSchema as { properties: Record<string, unknown> })
+    .properties;
+  assert.ok(API_KEY_INPUT in props);
+  assert.deepEqual(await node.execute({ q: "x" }, { apiKey: "v" }), {
+    branch: "ok",
+    output: { key: "v", name: undefined },
+  });
+  const run = connectorRuntime([node]);
+  const r = await run(
+    {
+      __runbase: "run",
+      node: "keyed.whoami",
+      input: { q: "x", apiKey: "MY_KEY" },
+    },
+    { secrets: { [API_KEY_SECRET]: "secret-value" } },
+  );
+  assert.deepEqual(r, {
+    branch: "ok",
+    output: { key: "secret-value", name: "MY_KEY" },
+  });
+  const opts = await run(
+    { __runbase: "options", node: "keyed.whoami", field: "q", input: {} },
+    { secrets: { [API_KEY_SECRET]: "v2" } },
+  );
+  assert.deepEqual(opts, [{ value: "v2", label: "k" }]);
+  // Reserved key and label checks.
+  assert.throws(
+    () =>
+      defineNode({
+        id: "keyed.bad",
+        inputs: z.object({ apiKey: z.string() }),
+        outputs: z.object({}),
+        auth: { apiKey: { label: "x" } },
+        run: async () => ({}),
+      }),
+    /reserved input/,
+  );
+  // Nodes without auth.apiKey: no input added, ctx.apiKey empty.
+  const plain = defineNode({
+    id: "keyed.plain",
+    inputs: z.object({}),
+    outputs: z.object({ key: z.string() }),
+    run: async (_i, ctx) => ({ key: ctx.apiKey }),
+  });
+  assert.equal(plain.manifest().auth.apiKey, undefined);
+  assert.deepEqual((await plain.execute({})).output, { key: "" });
+});

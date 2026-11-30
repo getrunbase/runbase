@@ -104,8 +104,9 @@ export const hello = defineNode({
   description: "Returns a greeting.",
   inputs: z.object({ name: z.string().min(1) }),
   outputs: z.object({ message: z.string() }),
-  // Secrets and network domains the node needs:
-  // auth: { secrets: ["API_KEY"], domains: ["api.example.com"] },
+  // API key and network domains the node needs (the key reaches run as
+  // ctx.apiKey; the user picks which workspace secret holds it):
+  // auth: { apiKey: { label: "Example API key" }, domains: ["api.example.com"] },
   // Examples run without network: keep them for nodes that make no request.
   examples: [{ input: { name: "Ada" }, output: { message: "Hello Ada" } }],
   run: async ({ name }) => ({ message: \`Hello \${name}\` }),
@@ -114,7 +115,7 @@ export const hello = defineNode({
 export default [hello];
 `,
     [`${name}.test.ts`]: `// ${name} connector. Nodes that call an API: pass a mocked fetch,
-// \`execute(input, { fetch, secrets })\`, never a real network call.
+// \`execute(input, { fetch, apiKey })\`, never a real network call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hello } from "./index";
@@ -124,7 +125,7 @@ test("${id}.hello: greets", async () => {
   assert.deepEqual(r, { branch: "ok", output: { message: "Hello Ada" } });
 });
 `,
-    "README.md": `# ${pkg.name}\n\nNodes, setup (where to create the key, which secret name) and use cases.\n\n\`pnpm test\` runs the unit tests, \`runbase node test\` validates the nodes and the bundle.\n`,
+    "README.md": `# ${pkg.name}\n\nNodes, setup (where to create the key, then pick it in the step) and use cases.\n\n\`pnpm test\` runs the unit tests, \`runbase node test\` validates the nodes and the bundle.\n`,
     LICENSE: `MIT License\n\nCopyright (c) ${new Date().getFullYear()} Runbase contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n`,
   };
   for (const [f, content] of Object.entries(files))
@@ -159,7 +160,10 @@ export async function testConnector(
     }
     for (const [i, ex] of (n.examples ?? []).entries()) {
       try {
-        const { output } = await n.execute(ex.input, { secrets: ex.secrets });
+        const { output } = await n.execute(ex.input, {
+          secrets: ex.secrets,
+          apiKey: ex.apiKey,
+        });
         if (ex.output !== undefined && !isDeepStrictEqual(output, ex.output))
           fail(
             `${n.id}: example ${i + 1}: expected ${JSON.stringify(ex.output)}, got ${JSON.stringify(output)}`,

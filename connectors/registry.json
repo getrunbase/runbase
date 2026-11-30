@@ -1,6 +1,199 @@
 {
   "connectors": [
     {
+      "name": "@getrunbase-connectors/apify",
+      "version": "0.1.0",
+      "label": "Apify",
+      "description": "Run Apify actors (Google Maps, SERP, website analysis and thousands more) and read their datasets.",
+      "path": "apify",
+      "nodes": [
+        {
+          "id": "apify.run_actor",
+          "label": "Run an Apify actor",
+          "description": "Starts an Apify actor with a JSON input and waits up to 60 seconds for it to finish. Read the results with apify.get_dataset_items on defaultDatasetId; if status is still RUNNING, read them in a later step.",
+          "branches": [
+            "ok"
+          ],
+          "sideEffect": true,
+          "auth": {
+            "secrets": [],
+            "domains": [
+              "api.apify.com"
+            ],
+            "apiKey": {
+              "label": "Apify API token"
+            }
+          },
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "actorId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Actor id, \"username~name\" or \"username/name\""
+              },
+              "input": {
+                "default": {},
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "waitForFinishSecs": {
+                "default": 60,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60
+              },
+              "memoryMbytes": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "timeoutSecs": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Apify API token (not the value)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "actorId"
+            ]
+          },
+          "outputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "defaultDatasetId": {
+                "type": "string"
+              },
+              "actorId": {
+                "type": "string"
+              },
+              "startedAt": {
+                "type": "string"
+              },
+              "finishedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "status",
+              "defaultDatasetId",
+              "actorId",
+              "startedAt",
+              "finishedAt"
+            ],
+            "additionalProperties": false
+          },
+          "options": [
+            "actorId"
+          ],
+          "schemas": [
+            "input"
+          ]
+        },
+        {
+          "id": "apify.get_dataset_items",
+          "label": "Get Apify dataset items",
+          "description": "Reads the items of an Apify dataset, such as the defaultDatasetId of a run.",
+          "branches": [
+            "ok"
+          ],
+          "sideEffect": false,
+          "auth": {
+            "secrets": [],
+            "domains": [
+              "api.apify.com"
+            ],
+            "apiKey": {
+              "label": "Apify API token"
+            }
+          },
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "datasetId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "limit": {
+                "default": 100,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000
+              },
+              "offset": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Apify API token (not the value)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "datasetId"
+            ]
+          },
+          "outputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "count": {
+                "type": "number"
+              },
+              "offset": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "items",
+              "count",
+              "offset"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    {
       "name": "@getrunbase-connectors/gmail",
       "version": "0.1.0",
       "label": "Gmail",
@@ -1209,12 +1402,13 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "PIPEDRIVE_API_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.pipedrive.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Pipedrive API token"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1252,6 +1446,10 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 7
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+                "type": "string"
               }
             },
             "required": [
@@ -1311,12 +1509,13 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "PIPEDRIVE_API_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.pipedrive.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Pipedrive API token"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1380,6 +1579,10 @@
               },
               "expectedCloseDate": {
                 "description": "Expected close date (YYYY-MM-DD)",
+                "type": "string"
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Pipedrive API token (not the value)",
                 "type": "string"
               }
             },
@@ -1453,12 +1656,13 @@
           ],
           "sideEffect": false,
           "auth": {
-            "secrets": [
-              "PIPEDRIVE_API_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.pipedrive.com"
-            ]
+            ],
+            "apiKey": {
+              "label": "Pipedrive API token"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1503,6 +1707,10 @@
                 "description": "Pagination cursor returned by a previous search",
                 "type": "string",
                 "minLength": 1
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Pipedrive API token (not the value)",
+                "type": "string"
               }
             },
             "required": [
@@ -1693,12 +1901,13 @@
           ],
           "sideEffect": true,
           "auth": {
-            "secrets": [
-              "TELEGRAM_BOT_TOKEN"
-            ],
+            "secrets": [],
             "domains": [
               "api.telegram.org"
-            ]
+            ],
+            "apiKey": {
+              "label": "Telegram bot token"
+            }
           },
           "inputSchema": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1729,6 +1938,10 @@
                   "HTML",
                   "Markdown"
                 ]
+              },
+              "apiKey": {
+                "description": "Name of the workspace secret holding the Telegram bot token (not the value)",
+                "type": "string"
               }
             },
             "required": [

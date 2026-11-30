@@ -564,10 +564,12 @@
     "optionsLoading": "Chargement…",
     "optionsPlaceholder": "Choisir…",
     "optionsEmpty": "Aucun choix disponible",
+    "optionsSearch": "Rechercher…",
     "optionsNeedAccount": "Choisissez un compte ci-dessus pour charger les choix",
     "schemaLoading": "Chargement des champs…",
     "schemaRawJson": "Modifier en JSON",
     "schemaNeedAccount": "Choisissez un compte ci-dessus pour charger les champs",
+    "loadFailed": "Chargement impossible. Vérifiez les secrets et la connexion de l'étape, puis réessayez.",
     "chooseInDrive": "Choisir dans Drive",
     "changeFile": "Choisir un autre fichier",
     "pickerFailed": "Google Drive n’a pas pu s’ouvrir, réessayez",
@@ -580,7 +582,9 @@
     "cellsHelp": "Plage facultative dans l’onglet, par ex. A2:C10. Vide : tout l’onglet.",
     "firstRowHeaders": "La première ligne contient les noms de colonnes",
     "rowsJson": "Lignes (JSON)",
-    "rowsJsonHelp": "Pour ajouter plusieurs lignes ou une liste d’une étape précédente : un tableau d’objets indexés par nom de colonne."
+    "rowsJsonHelp": "Pour ajouter plusieurs lignes ou une liste d’une étape précédente : un tableau d’objets indexés par nom de colonne.",
+    "apiKeyPlaceholder": "Choisir le secret qui contient la clé",
+    "apiKeyNeeded": "Choisissez d'abord la clé API ({label}) pour charger ce champ."
   },
   "pickers": {
     "chooseObject": "Choisir une table",

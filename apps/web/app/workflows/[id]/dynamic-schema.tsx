@@ -41,19 +41,25 @@ export function useDynamicSchema(
     if (!type) return;
     let live = true;
     const timer = setTimeout(() => {
-      void stepSchema(type, field, sent).then((r) => {
-        if (!live) return;
-        setState({
-          key,
-          schema: r.data as JsonSchema | undefined,
-          ...(r.error && {
-            error:
-              !sent.connection && r.error.code === "connections.missing"
-                ? t("schemaNeedAccount")
-                : errorText(r.error),
-          }),
+      void stepSchema(type, field, sent)
+        .then((r) => {
+          if (!live) return;
+          setState({
+            key,
+            schema: r.data as JsonSchema | undefined,
+            ...(r.error && {
+              error:
+                !sent.connection && r.error.code === "connections.missing"
+                  ? t("schemaNeedAccount")
+                  : errorText(r.error),
+            }),
+          });
+        })
+        // Unexpected server failure: show it instead of loading forever.
+        .catch(() => {
+          if (live)
+            setState({ key, schema: undefined, error: t("loadFailed") });
         });
-      });
     }, DEBOUNCE_MS);
     return () => {
       live = false;
@@ -202,10 +208,7 @@ export function NestedForm({
                 options={opts(f.options!)}
                 // Enum values may be numbers or booleans: store the original.
                 onChange={(x) =>
-                  set(
-                    f.key,
-                    f.schema?.enum?.find((e) => String(e) === x) ?? x,
-                  )
+                  set(f.key, f.schema?.enum?.find((e) => String(e) === x) ?? x)
                 }
               />
             )}

@@ -49,6 +49,7 @@ Goal: a workspace another person can read, debug and extend. The rules below are
 - loop { items, do }: inside `do`, `{{item}}` is the current item (a record: `{{item.id}}`, `{{item.data.<field>}}`), `{{index}}` its 0-based position, `{{steps.<id>.output}}` the steps of the iteration. After the loop, `{{steps.<loop id>.output.results}}`.
 - Dedupe example: a record.search step `dupes`, then loop { items: "{{steps.dupes.output.records}}", do: [{ id: "merge", type: "record.merge", input: { keep: "{{record.id}}", merge: ["{{item.id}}"] } }] }.
 - ai.* steps always set input.ai (provider, model, secret): there is no default provider.
+- Connector nodes listed with `apiKey` by blocks.list take input.apiKey = the NAME of a workspace secret holding that key (secrets.list, or secrets.set with any name first), never the key value. Steps of the same service usually share it.
 - Never write computed fields (formula, lookup, rollup, autonumber, created_at...): the platform sets them.
 
 ## Tests: use the platform, not flags

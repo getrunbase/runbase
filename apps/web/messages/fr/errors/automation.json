@@ -164,5 +164,9 @@
   "workflows.dryRunEventMissing": "Ce workflow démarre sur l'événement {type} : passer `event` (le contenu de l'événement, par exemple events.list { type: \"{type}\" } pour un vrai), ou `events` pour une exécution par contenu, ou `records` pour exécuter sur des enregistrements",
   "workflows.dryRunDeliberateEnd": "{step} a pris la branche {branch}, déclarée vide : l'exécution s'arrête là volontairement et rien après {step} n'a été exercé par cette exécution",
   "workflows.functionFailed": "{fn} : {error}",
-  "workflows.missingHandover": "Activation impossible : aucune description ni note sur {missing}. Le prochain agent ou collègue doit savoir ce que cela fait et pourquoi. Corriger avec : {fixes}"
+  "workflows.missingHandover": "Activation impossible : aucune description ni note sur {missing}. Le prochain agent ou collègue doit savoir ce que cela fait et pourquoi. Corriger avec : {fixes}",
+  "blocks.apiKeyMissing": "{type} : choisissez le secret de la clé API de cette étape",
+  "blocks.apiKeySecretNotFound": "{type} : secret {name} introuvable",
+  "workflows.missingApiKey": "{step} : aucune clé API choisie (input.apiKey : nom d'un secret du workspace)",
+  "workflows.apiKeySecretNotFound": "{step} : secret de clé API {name} introuvable"
 }

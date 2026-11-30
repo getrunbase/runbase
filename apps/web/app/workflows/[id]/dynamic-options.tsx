@@ -1,10 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
+const DEBOUNCE_MS = 400;
 import { useTranslations } from "next-intl";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { Button } from "@getrunbase/ui/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { useErrorText } from "@/lib/error-text";
 import { stepOptions } from "../actions";
-import { Choice, type StepInput } from "./step-form-fields";
+import type { StepInput } from "./step-form-fields";
 
 export type Option = { value: string; label: string };
 
@@ -17,6 +34,7 @@ export function useOptions(
   input: StepInput,
   deps: string[],
   enabled = true,
+  query = "",
 ) {
   const errorText = useErrorText();
   const t = useTranslations("workflows.stepForm");
@@ -27,32 +45,44 @@ export function useOptions(
   }>();
   // Literal values only: variables are resolved at run time, not here.
   const sent: StepInput = {};
-  for (const k of ["connection", ...deps]) {
+  for (const k of ["connection", "apiKey", ...deps]) {
     const v = input[k];
     if (typeof v === "string" && v && !v.includes("{{")) sent[k] = v;
   }
+  // Same key as OPTIONS_QUERY in @getrunbase/node-sdk.
+  if (query.trim()) sent.__query = query.trim();
   const key = JSON.stringify([type, field, sent]);
   const on = !!type && enabled;
   useEffect(() => {
     if (!on) return;
     let live = true;
-    void stepOptions(type!, field, sent).then((r) => {
-      if (!live) return;
-      setState({
-        key,
-        options: r.data ?? [],
-        // No account picked and none to default to: point to the Account
-        // select of this step, not to Settings.
-        ...(r.error && {
-          error:
-            !sent.connection && r.error.code === "connections.missing"
-              ? t("optionsNeedAccount")
-              : errorText(r.error),
-        }),
-      });
-    });
+    // Debounced: typing in an input the loader depends on (e.g. a search)
+    // would otherwise start one sandbox run per keystroke.
+    const timer = setTimeout(() => {
+      void stepOptions(type!, field, sent)
+        .then((r) => {
+          if (!live) return;
+          setState({
+            key,
+            options: r.data ?? [],
+            // No account picked and none to default to: point to the Account
+            // select of this step, not to Settings.
+            ...(r.error && {
+              error:
+                !sent.connection && r.error.code === "connections.missing"
+                  ? t("optionsNeedAccount")
+                  : errorText(r.error),
+            }),
+          });
+        })
+        // Unexpected server failure: show it instead of loading forever.
+        .catch(() => {
+          if (live) setState({ key, options: [], error: t("loadFailed") });
+        });
+    }, DEBOUNCE_MS);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
     // `key` covers type, field and the sent inputs.
   }, [key, on]);
@@ -64,8 +94,9 @@ export function useOptions(
   };
 }
 
-// Dropdown of a dynamic input; the stored value stays listed even when the
-// account no longer returns it.
+// Searchable dropdown of a dynamic input: the typed text goes to the loader
+// (OPTIONS_QUERY), so a connector can search a large catalog. The stored
+// value stays listed even when the loader no longer returns it.
 export function OptionsSelect({
   type,
   field,
@@ -84,31 +115,85 @@ export function OptionsSelect({
   enabled?: boolean;
 }) {
   const t = useTranslations("workflows.stepForm");
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
   const { options, error, loading } = useOptions(
     type,
     field,
     input,
     deps,
     enabled,
+    q,
   );
-  const list =
-    value && !options.some((o) => o.value === value)
-      ? [{ value, label: value }, ...options]
-      : options;
+  const label = options.find((o) => o.value === value)?.label ?? value;
   return (
     <div className="space-y-1">
-      <Choice
-        value={value}
-        options={list}
-        onChange={onChange}
-        placeholder={
-          loading
-            ? t("optionsLoading")
-            : list.length
-              ? t("optionsPlaceholder")
-              : t("optionsEmpty")
-        }
-      />
+      <Popover
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) setQ("");
+        }}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between font-normal"
+          >
+            <span
+              title={value ? label : undefined}
+              className={cn("truncate", !value && "text-muted-foreground")}
+            >
+              {value
+                ? label
+                : loading
+                  ? t("optionsLoading")
+                  : t("optionsPlaceholder")}
+            </span>
+            <ChevronsUpDown className="text-muted-foreground size-4 shrink-0" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          className="w-(--radix-popover-trigger-width) min-w-80 p-0"
+          align="start"
+        >
+          <Command shouldFilter={false}>
+            <CommandInput
+              placeholder={t("optionsSearch")}
+              value={q}
+              onValueChange={setQ}
+            />
+            <CommandList>
+              <CommandEmpty>
+                {loading ? t("optionsLoading") : t("optionsEmpty")}
+              </CommandEmpty>
+              {!loading &&
+                options.map((o) => (
+                  <CommandItem
+                    key={o.value}
+                    value={o.value}
+                    onSelect={() => {
+                      onChange(o.value);
+                      setOpen(false);
+                    }}
+                  >
+                    <Check
+                      className={cn(
+                        "size-4 shrink-0 self-start mt-0.5",
+                        o.value === value ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    <span className="break-words whitespace-normal">
+                      {o.label}
+                    </span>
+                  </CommandItem>
+                ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
       {error && (
         <p role="alert" className="text-destructive text-xs">
           {error}
