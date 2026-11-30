@@ -277,6 +277,9 @@ test("token: admin gets the current URL token back, rotate and revoke follow", a
   // Legacy token (hash only): nothing to hand out.
   await sql`update pages set public_token_sealed = null where id = ${pageId}`;
   assert.equal(await pub.token(a, pageId), null);
+  // Sealed under another master key: null, not a crash.
+  await sql`update pages set public_token_sealed = ${"AAAA" + Buffer.alloc(40).toString("base64")} where id = ${pageId}`;
+  assert.equal(await pub.token(a, pageId), null);
   const back = await sealPublicToken(token);
   await sql`update pages set public_token_sealed = ${back} where id = ${pageId}`;
 });

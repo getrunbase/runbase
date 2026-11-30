@@ -190,7 +190,10 @@ export const publicPagesService = {
     );
     if (!p) throw appError("pages.notFound", "Page not found: {id}", { id });
     if (!p.hash || !p.sealed) return null;
-    const token = await openPublicToken(p.sealed);
+    // Sealed under another master key (rotated SECRETS_MASTER_KEY): nothing
+    // to hand out, the admin generates a new link.
+    const token = await openPublicToken(p.sealed).catch(() => null);
+    if (token === null) return null;
     // A sealed value out of sync with the hash is never handed out.
     return hashPublicToken(token) === p.hash ? token : null;
   },
