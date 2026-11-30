@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.5](https://github.com/getrunbase/runbase/compare/v0.4.4...v0.4.5) (2026-11-30)
+
+
+### Features
+
+* **connectors:** add Telegram connector with send_message ([#177](https://github.com/getrunbase/runbase/issues/177)) ([958617b](https://github.com/getrunbase/runbase/commit/958617b5fdacd3c35444b9d75339441ec500eb9c))
+* **connectors:** Apify connector and API keys as step arguments ([#187](https://github.com/getrunbase/runbase/issues/187)) ([ceaa985](https://github.com/getrunbase/runbase/commit/ceaa985a65467a8a2509eea78144f0c7ae480b5b))
+* **mcp:** installable Runbase best-practices skill ([#182](https://github.com/getrunbase/runbase/issues/182)) ([d0c5065](https://github.com/getrunbase/runbase/commit/d0c5065fbf066cdbf8e6f28532d752058ee60863))
+* **node-sdk:** schema loaders for dynamic object inputs ([#186](https://github.com/getrunbase/runbase/issues/186)) ([2711878](https://github.com/getrunbase/runbase/commit/2711878d231d42d35f178c048379dda09962327e))
+
+
+### Bug Fixes
+
+* **ci:** gitleaks allowlist read by v8.18 and fake Apify token allowed by value ([#195](https://github.com/getrunbase/runbase/issues/195)) ([242f8f9](https://github.com/getrunbase/runbase/commit/242f8f9e27613401b1e2f91720877465500ed9f6))
+* **renderer:** report kit block errors in page.screenshot ([#191](https://github.com/getrunbase/runbase/issues/191)) ([aff1d85](https://github.com/getrunbase/runbase/commit/aff1d855a60aef3baf3212f03a2184b699d7d881))
+* **web:** capture the full page height in page.screenshot ([#190](https://github.com/getrunbase/runbase/issues/190)) ([1d70c2e](https://github.com/getrunbase/runbase/commit/1d70c2e5ab17deeacce0a9ba6e3d2fddc39dcf57))
+* **web:** step form bugs found while testing the Apify connector ([#197](https://github.com/getrunbase/runbase/issues/197)) ([7611eec](https://github.com/getrunbase/runbase/commit/7611eec0c6626d617cca7e7d7104f74c1ccef0e9))
+
 ## [0.4.4](https://github.com/getrunbase/runbase/compare/v0.4.3...v0.4.4) (2026-11-29)
 
 
