@@ -23,6 +23,7 @@ import { secretsService } from "../secrets";
 import { connectionsService } from "../connections";
 import { queryService } from "../query";
 import { pagesService } from "../pages";
+import { publicPagesService } from "../pages/public";
 import { componentsService } from "../components";
 import { webhooksService } from "../webhooks";
 import { viewsService } from "../views";
@@ -54,6 +55,7 @@ export const services = {
   connections: connectionsService,
   query: queryService,
   pages: pagesService,
+  publicPages: publicPagesService,
   components: componentsService,
   webhooks: webhooksService,
   views: viewsService,
@@ -330,6 +332,17 @@ export const mcpTools: {
     // Excluded: rendering of /p/[slug] (iframe), not an MCP tool.
     bundle: null,
     call: null,
+  },
+  // Public access (#203): set through page.publish { public, rotateToken,
+  // revokeToken }; visitor entry points are the anonymous gateway.
+  publicPages: {
+    enable: "page.publish",
+    disable: "page.publish",
+    revoke: "page.publish",
+    status: "page.publish",
+    call: null,
+    bundle: null,
+    info: null,
   },
   components: {
     test: "page.test",

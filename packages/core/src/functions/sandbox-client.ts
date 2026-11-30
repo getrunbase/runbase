@@ -21,6 +21,7 @@ export type SandboxJob = {
   input: unknown;
   secrets: Record<string, string>;
   test: boolean;
+  legacySecrets?: boolean;
   timeoutMs?: number;
   memoryMb?: number;
   bridge: boolean;
@@ -46,7 +47,14 @@ export function execRemote(
   url: string,
   f: SandboxFunction,
   input: unknown,
-  { secrets = {}, host, test, timeoutMs, memoryMb }: SandboxOptions = {},
+  {
+    secrets = {},
+    host,
+    test,
+    timeoutMs,
+    memoryMb,
+    legacySecrets,
+  }: SandboxOptions = {},
 ): Promise<{ output: unknown; logs: string }> {
   const declared = f.permissions?.secrets ?? [];
   const job: SandboxJob = {
@@ -57,6 +65,7 @@ export function execRemote(
       declared.filter((n) => n in secrets).map((n) => [n, secrets[n]!]),
     ),
     test: test === true,
+    ...(legacySecrets === false && { legacySecrets: false }),
     timeoutMs,
     memoryMb,
     bridge: !!host,

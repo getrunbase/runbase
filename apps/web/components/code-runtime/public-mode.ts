@@ -60,7 +60,8 @@ export function callArgs(name: unknown, input: unknown) {
     throw new Error(`call(): invalid function name ${JSON.stringify(name)}`);
   let json: string | undefined;
   try {
-    json = JSON.stringify(input ?? null);
+    // No input: an empty object, which an object schema accepts.
+    json = JSON.stringify(input ?? {});
   } catch {
     json = undefined;
   }

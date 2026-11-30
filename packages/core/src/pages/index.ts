@@ -696,6 +696,17 @@ export const pagesService = {
     await requireScope(ctx, "write");
     const before = await withTenant(ctx, (tx) => load(tx, ctx, id));
     if (!before) return null;
+    // A public page (#203) goes live for anonymous visitors on publish:
+    // only an admin, who opened it, may change what it serves.
+    if (before.hasDraft) {
+      const [pub] = await withTenant(ctx, (tx) =>
+        tx
+          .select({ enabled: pages.publicEnabled })
+          .from(pages)
+          .where(eq(pages.id, id)),
+      );
+      if (pub?.enabled) await requireScope(ctx, "admin");
+    }
     if (!before.hasDraft) return strip(before);
     let src = before;
     // Compiled outside the transaction: no row lock held while compiling.

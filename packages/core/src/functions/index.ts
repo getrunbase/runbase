@@ -345,6 +345,10 @@ export async function runLogged(
     signal?: AbortSignal;
     // Hard cap of the timeout (visitor calls, #203), below the quota.
     maxTimeoutMs?: number;
+    // Anonymous visitor call (#203): no legacy input.secrets, and the
+    // visitor input is never stored in the error center (untrusted text
+    // that an admin agent would read back).
+    visitor?: boolean;
   },
 ) {
   const started = Date.now();
@@ -365,6 +369,7 @@ export async function runLogged(
       host: hostBridge(ctx, f, opts.writes),
       test: ctx.test,
       signal: opts.signal,
+      ...(opts.visitor && { legacySecrets: false }),
     });
     logs = r.logs;
     return JSON.parse(redact(JSON.stringify(r), opts.secrets)) as typeof r;
@@ -377,7 +382,9 @@ export async function runLogged(
         source: "function",
         request: f.name,
         message: error,
-        payload: { input, version: f.version },
+        payload: opts.visitor
+          ? { version: f.version, untrusted: true }
+          : { input, version: f.version },
       }).catch(() => {});
     // Code kept (functions.invalidInput…) for translation on the web side.
     throw new FunctionError(

@@ -1,7 +1,12 @@
 // Unit test: Turnstile checks of writing public functions (no network).
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { assertCaptcha, setCaptchaVerifier, writesData } from "./turnstile";
+import {
+  assertCaptcha,
+  needsCaptcha,
+  setCaptchaVerifier,
+  writesData,
+} from "./turnstile";
 
 afterEach(() => setCaptchaVerifier(undefined));
 
@@ -12,6 +17,14 @@ test("writesData: records or events write", () => {
   assert.equal(writesData({ permissions: { records: "read" } }), false);
   assert.equal(writesData({ permissions: { records: "write" } }), true);
   assert.equal(writesData({ permissions: { events: "write" } }), true);
+});
+
+test("needsCaptcha: writes, outbound HTTP or secrets", () => {
+  assert.equal(needsCaptcha({ permissions: { records: "read" } }), false);
+  assert.equal(needsCaptcha({ permissions: { domains: [], secrets: [] } }), false);
+  assert.equal(needsCaptcha({ permissions: { events: "write" } }), true);
+  assert.equal(needsCaptcha({ permissions: { domains: ["api.x.io"] } }), true);
+  assert.equal(needsCaptcha({ permissions: { secrets: ["KEY"] } }), true);
 });
 
 test("assertCaptcha: fails closed without a configured verifier", async () => {

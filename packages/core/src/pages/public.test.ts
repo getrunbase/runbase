@@ -11,6 +11,7 @@ import { secretsService } from "../secrets";
 import { markUntrusted } from "../runs/service";
 import {
   hashPublicToken,
+  pageCallsFunction,
   PUBLIC_MAX_INPUT_BYTES,
   publicPagesService as pub,
 } from "./public";
@@ -36,11 +37,18 @@ async function owner(name: string): Promise<TenantContext> {
   };
 }
 
+// The page names every function the tests call (a token only reaches the
+// functions its own page calls), except "unlisted".
+const PAGE_SRC = `call("double"); call('add-lead'); call(\`with-secret\`); call("private-fn"); call("nope");`;
+
 async function page(ctx: TenantContext, published = true) {
   const [p] =
     await sql`insert into pages (organization_id, workspace_id, name, files, current_version)
-    values (${ctx.organizationId}, ${ctx.workspaceId}, 'Site', ${sql.json({ "index.tsx": "" })}, ${published ? 1 : null})
+    values (${ctx.organizationId}, ${ctx.workspaceId}, 'Site', ${sql.json({ "index.tsx": PAGE_SRC })}, ${published ? 1 : null})
     returning id`;
+  if (published)
+    await sql`insert into page_versions (organization_id, page_id, version, files, entry)
+      values (${ctx.organizationId}, ${p!.id}, 1, ${sql.json({ "index.tsx": PAGE_SRC })}, 'index.tsx')`;
   return p!.id as string;
 }
 
@@ -69,10 +77,23 @@ before(async () => {
   pageId = await page(a);
   await fn.save(a, {
     name: "double",
-    code: "export default (i) => ({ n: i.n * 2, secrets: Object.keys(i.secrets ?? {}) })",
+    code: "export default (i) => ({ n: i.n * 2 })",
+    inputSchema: schema,
+    public: true,
+    permissions: { domains: [], secrets: [] },
+  });
+  await fn.save(a, {
+    name: "with-secret",
+    code: "export default (i, c) => ({ secrets: Object.keys(c.secrets ?? {}), legacy: 'secrets' in i })",
     inputSchema: schema,
     public: true,
     permissions: { domains: [], secrets: ["MINE"] },
+  });
+  await fn.save(a, {
+    name: "unlisted",
+    code: "export default () => ({ leaked: true })",
+    inputSchema: schema,
+    public: true,
   });
   await fn.save(a, {
     name: "private-fn",
@@ -91,13 +112,8 @@ test("public call: runs a public function with validated input", async () => {
     "double",
     { n: 21 },
     { ip: "1.2.3.4" },
-  )) as {
-    n: number;
-    secrets: string[];
-  };
+  )) as { n: number };
   assert.equal(out.n, 42);
-  // Only the function's declared secret, never the others.
-  assert.deepEqual(out.secrets, ["MINE"]);
   const [log] = await sql`select diff, actor_user_id from audit_log
     where workspace_id = ${a.workspaceId} and action = 'page.public_call'
     order by created_at desc limit 1`;
@@ -109,6 +125,30 @@ test("public call: a private or unknown function is refused the same way", async
   await rejects(pub.call(token, "private-fn", { n: 1 }), "functions.notPublic");
   await rejects(pub.call(token, "nope", { n: 1 }), "functions.notPublic");
   await rejects(pub.call(token, "../x", { n: 1 }), "functions.notPublic");
+  // Public, but not called by this page: not reachable with its token.
+  await rejects(pub.call(token, "unlisted", { n: 1 }), "functions.notPublic");
+});
+
+test("public call: secrets need a captcha, never reach the visitor input", async () => {
+  try {
+    setCaptchaVerifier(async (t) => t === "ok");
+    await rejects(
+      pub.call(token, "with-secret", { n: 1 }),
+      "pages.captchaRequired",
+    );
+    const out = await pub.call(token, "with-secret", { n: 1 }, { captcha: "ok" });
+    // Only the function's declared secret, and no legacy input.secrets.
+    assert.deepEqual(out, { secrets: ["MINE"], legacy: false });
+  } finally {
+    setCaptchaVerifier(undefined);
+  }
+});
+
+test("pageCallsFunction: string literal of the exact name only", () => {
+  const files = { "a.tsx": `call("send-mail", x)`, "b.ts": "" };
+  assert.equal(pageCallsFunction(files, "send-mail"), true);
+  assert.equal(pageCallsFunction(files, "send"), false);
+  assert.equal(pageCallsFunction(files, "mail"), false);
 });
 
 test("public function: an input schema is mandatory", async () => {

@@ -1,5 +1,5 @@
 "use client";
-// `code` block: renders a code component in <iframe sandbox="allow-scripts">
+// `code` block: renders a code component in <iframe sandbox="allow-scripts allow-forms">
 // (without allow-same-origin: opaque origin, no access to the app DOM, cookies or
 // storage; runtime CSP: no fetch and no external resource, but
 // self-navigation is still possible, see code-runtime.ts). The bundle and props
@@ -417,7 +417,10 @@ export function CodeFrame({
       <iframe
         ref={frame}
         src={runtimeSrc()}
-        sandbox="allow-scripts"
+        // allow-forms: without it the browser drops the submit event, so
+        // `<form onSubmit>` never runs. The runtime cancels the native
+        // submission (no navigation, nothing sent) after React handles it.
+        sandbox="allow-scripts allow-forms"
         referrerPolicy="no-referrer"
         title={id}
         // Full page: fills the space left by its container (flex-1)

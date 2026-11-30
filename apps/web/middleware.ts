@@ -1,3 +1,4 @@
+import { PUBLIC_REQUEST_HEADER } from "@/lib/public-page-url";
 import { NextResponse, type NextRequest } from "next/server";
 import { bucketOf, guardPublicRoute } from "@/lib/request-limits";
 import {
@@ -61,7 +62,14 @@ function anonymous(req: NextRequest) {
   const locale = req.cookies.get("NEXT_LOCALE")?.value;
   headers.delete("cookie");
   if (locale) headers.set("cookie", `NEXT_LOCALE=${encodeURIComponent(locale)}`);
-  return NextResponse.next({ request: { headers } });
+  // Read by the root layout: no third-party head scripts (analytics) on a
+  // public page, whose URL holds the access token.
+  headers.set(PUBLIC_REQUEST_HEADER, "1");
+  const res = NextResponse.next({ request: { headers } });
+  // Not framable by other sites (clickjacking of a public form).
+  res.headers.set("X-Frame-Options", "DENY");
+  res.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  return res;
 }
 
 async function route(req: NextRequest): Promise<Response> {

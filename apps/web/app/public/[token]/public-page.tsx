@@ -4,6 +4,8 @@
 // The visitor holds no rights: the only relayed SDK call is
 // `call(name, input)` to a public function, through the anonymous gateway.
 import { useMemo } from "react";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 import { appError } from "@getrunbase/core/app-error";
 import { useErrorText } from "@/lib/error-text";
 import { CodeFrame, type CodeHost } from "../../p/[slug]/code-frame";
@@ -15,6 +17,8 @@ export function PublicPage({ token }: { token: string }) {
     () => ({
       screen: true,
       public: true,
+      toast: (level, text) =>
+        level === "info" ? toast(text) : toast[level](text),
       bundle: async () => ({
         ...(await readBundle(
           await fetch(`/public/${encodeURIComponent(token)}/bundle`, { credentials: "omit" }),
@@ -59,5 +63,10 @@ export function PublicPage({ token }: { token: string }) {
     }),
     [token, errorText],
   );
-  return <CodeFrame id="public" props={{}} host={host} />;
+  return (
+    <>
+      <CodeFrame id="public" props={{}} host={host} />
+      <Toaster />
+    </>
+  );
 }

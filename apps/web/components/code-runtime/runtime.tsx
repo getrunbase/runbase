@@ -426,6 +426,10 @@ addEventListener("click", (e) => {
   e.preventDefault();
   openUrl(a.href);
 });
+// Forms never submit natively (that would navigate the frame away): the
+// page handles them in onSubmit. Capture phase on window runs before React's
+// root listener, and preventDefault does not stop it.
+addEventListener("submit", (e) => e.preventDefault(), true);
 addEventListener("error", (e) => {
   const d = describeError(e.error ?? e.message);
   post({ type: "error", message: d.message, stack: d.stack });

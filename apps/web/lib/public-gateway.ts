@@ -10,7 +10,13 @@ import {
   publicPagesService,
 } from "@getrunbase/core/pages/public";
 import { actionError } from "@/lib/action-error";
-import { clientIp, ipRateLimit } from "@/lib/request-limits";
+import { createHash } from "node:crypto";
+import {
+  BodyTooLarge,
+  clientIp,
+  ipRateLimit,
+  readBounded,
+} from "@/lib/request-limits";
 
 // Body cap: the input limit plus room for the token and function name.
 const MAX_BODY_BYTES = PUBLIC_MAX_INPUT_BYTES + 1_024;
@@ -59,43 +65,60 @@ const fail = (e: AppError, headers?: HeadersInit) =>
 export type GatewayDeps = {
   call: typeof publicPagesService.call;
   limit: (ip: string) => ReturnType<typeof ipRateLimit>;
+  // Per public page (token), all visitors together.
+  pageLimit?: (token: string) => ReturnType<typeof ipRateLimit>;
 };
+
+// Rate-limit key of a page: never the token itself (Redis keys may be read).
+const tokenKey = (token: string) =>
+  `t-${createHash("sha256").update(token).digest("hex").slice(0, 32)}`;
 
 const defaults: GatewayDeps = {
   call: publicPagesService.call,
-  limit: (ip) => ipRateLimit("public", ip),
+  limit: (ip) => ipRateLimit("public", ip, Date.now(), true),
+  pageLimit: (token) =>
+    ipRateLimit("publicPage", tokenKey(token), Date.now(), true),
 };
+
+const rateLimited = (retryAfter: number) =>
+  reply(
+    {
+      error: actionError(
+        appError(
+          "pages.publicRateLimited",
+          "Too many requests: retry in {seconds} s",
+          { seconds: retryAfter },
+        ),
+      ),
+    },
+    429,
+    { "Retry-After": String(retryAfter) },
+  );
 
 export function publicCallHandler(deps: GatewayDeps = defaults) {
   return async (req: Request): Promise<Response> => {
     const ip = clientIp(req.headers);
     const rl = await deps.limit(ip);
-    if (!rl.ok)
-      return reply(
-        {
-          error: actionError(
-            appError(
-              "pages.publicRateLimited",
-              "Too many requests: retry in {seconds} s",
-              { seconds: rl.retryAfter },
-            ),
-          ),
-        },
-        429,
-        { "Retry-After": String(rl.retryAfter) },
-      );
-    const tooLarge = () =>
+    if (!rl.ok) return rateLimited(rl.retryAfter);
+    const tooLarge = (size: number) =>
       fail(
         appError(
           "pages.publicInputTooLarge",
           "Input too large: {size} bytes (max {max})",
-          { size: -1, max: PUBLIC_MAX_INPUT_BYTES },
+          { size, max: PUBLIC_MAX_INPUT_BYTES },
         ),
       );
-    if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES)
-      return tooLarge();
-    const text = await req.text().catch(() => "");
-    if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) return tooLarge();
+    let text: string;
+    try {
+      // Streaming read: stops at the cap even without Content-Length.
+      text = await readBounded(req, MAX_BODY_BYTES);
+    } catch (e) {
+      if (!(e instanceof BodyTooLarge)) text = "";
+      else
+        return tooLarge(
+          Number(req.headers.get("content-length")) || MAX_BODY_BYTES + 1,
+        );
+    }
     let body: {
       token?: unknown;
       fn?: unknown;
@@ -109,6 +132,10 @@ export function publicCallHandler(deps: GatewayDeps = defaults) {
     }
     if (!body || typeof body !== "object")
       return fail(appError("pages.publicInvalidInput", "Invalid input"));
+    if (typeof body.token === "string" && deps.pageLimit) {
+      const pl = await deps.pageLimit(body.token);
+      if (!pl.ok) return rateLimited(pl.retryAfter);
+    }
     try {
       const captcha =
         typeof body.captcha === "string" ? body.captcha : undefined;

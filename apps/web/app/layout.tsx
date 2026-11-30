@@ -9,6 +9,8 @@ import { AppShell } from "@/components/app-shell";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HeadScripts } from "@/components/head-scripts";
 import { userSession, getSession } from "@/lib/tenant";
+import { headers } from "next/headers";
+import { PUBLIC_REQUEST_HEADER } from "@/lib/public-page-url";
 
 // Nothing is indexed: self-hosted app behind sign-in.
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,15 +41,16 @@ export default async function RootLayout({
   const ctx = us?.ctx;
   const nav = us && (await loadNav(us.ctx, us.role, us.workspaces));
   const locale = await getLocale();
+  // Public page (#203): its URL holds the access token, so no third-party
+  // script (analytics) may see it. The header is set by the middleware.
+  const isPublic = (await headers()).get(PUBLIC_REQUEST_HEADER) === "1";
   return (
     <html
       lang={locale}
       className={`${inter.variable} ${plexMono.variable}`}
       suppressHydrationWarning
     >
-      <head>
-        <HeadScripts />
-      </head>
+      <head>{!isPublic && <HeadScripts />}</head>
       <body className="min-h-screen">
         <NextIntlClientProvider>
           <UiLabelsProvider>

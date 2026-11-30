@@ -424,7 +424,7 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
     {
       description:
         "Publishes a page's draft: it becomes the version seen by users. Without a draft, changes nothing. Refused when the draft does not compile (always), or, without `force: true`, when the draft could not be rendered (rendering service down: the render was not checked) or renders with errors (render errors or page.errors reported during the check). " +
-        "Public access (admin scope, closed by default): `public: true` opens the published page to anonymous visitors at a URL holding a secret token, returned once as `public.url` (only its hash is stored; `rotateToken: true` issues a new URL and kills the old one). `public: false` is the kill switch: the URL stops answering but is kept for a later reopen. `revokeToken: true` closes the page and deletes the URL for good. Visitors get no data SDK: the page may only call functions saved with `public: true` and an inputSchema, validated server side, rate-limited and audited. Read page.guide (public pages) before opening a page.",
+        "Public access (admin scope, closed by default): `public: true` opens the published page to anonymous visitors at a URL holding a secret token, returned once as `public.url` (only its hash is stored; `rotateToken: true` issues a new URL and kills the old one). `public: false` is the kill switch: the URL stops answering but is kept for a later reopen. `revokeToken: true` closes the page and deletes the URL for good. `public: false` and `revokeToken` never publish the draft (they work even when it does not compile). Visitors get no data SDK: the page may only call functions saved with `public: true` and an inputSchema, validated server side, rate-limited and audited. Read page.guide (public pages) before opening a page.",
       inputSchema: z.object({
         id: pageId,
         force,
@@ -447,6 +447,16 @@ export function definePageTools(server: McpServer, ctx: TenantContext) {
     ({ id: given, force: forced, public: open, rotateToken, revokeToken }) =>
       run(async () => {
         const id = await ref(given);
+        // Kill switch and revoke never depend on the draft: they close the
+        // public URL at once and publish nothing.
+        if (open === false || revokeToken)
+          return {
+            id,
+            public: await setPublicAccess(id, {
+              open: false,
+              revoke: revokeToken,
+            }),
+          };
         const draft = await getPage(id, true);
         if (draft.hasDraft) {
           const status = await pagesService.bundleStatus(draft);

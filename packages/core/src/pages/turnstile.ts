@@ -48,11 +48,20 @@ const verifier = (): CaptchaVerifier | null => {
   return secret ? cloudflare(secret) : null;
 };
 
-// Does this function write (records or events)? Writing public functions
-// need a Turnstile token.
+// Does this function write (records or events)?
 export const writesData = (f: { permissions?: unknown }) => {
   const p = (f.permissions ?? {}) as { records?: string; events?: string };
   return p.records === "write" || p.events === "write";
+};
+
+// Public functions with side effects need a Turnstile token: writes, but
+// also outbound HTTP (declared domains) and secrets (paid API credits,
+// e-mail or chat sends) even when nothing is written.
+export const needsCaptcha = (f: { permissions?: unknown }) => {
+  const p = (f.permissions ?? {}) as { domains?: unknown[]; secrets?: unknown[] };
+  return (
+    writesData(f) || (p.domains?.length ?? 0) > 0 || (p.secrets?.length ?? 0) > 0
+  );
 };
 
 export async function assertCaptcha(token: unknown, ip?: string) {

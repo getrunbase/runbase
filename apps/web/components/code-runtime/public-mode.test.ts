@@ -62,7 +62,7 @@ test("callArgs validates the name and serializes the input", () => {
     name: "send-lead",
     input: { a: 1 },
   });
-  assert.deepEqual(callArgs("f", undefined), { name: "f", input: null });
+  assert.deepEqual(callArgs("f", undefined), { name: "f", input: {} });
   for (const bad of ["", "../x", "Upper", 3, null])
     assert.throws(() => callArgs(bad, {}), /invalid function name/);
   const loop: Record<string, unknown> = {};

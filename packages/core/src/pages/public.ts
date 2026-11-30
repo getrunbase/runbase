@@ -12,7 +12,7 @@ import { and, eq } from "drizzle-orm";
 import { requireScope } from "../api-keys";
 import { audit } from "../audit";
 import { db } from "../db/client";
-import { pages } from "../db/schema";
+import { pages, pageVersions, type PageFiles } from "../db/schema";
 import { AppError, appError, notFound } from "../errors/app-error";
 import {
   assertPublicSchema,
@@ -26,12 +26,14 @@ import { decryptAll } from "../secrets";
 import { withTenant, type TenantContext } from "../tenant";
 import { isUuid } from "../lib/uuid";
 import { pagesService } from "./index";
-import { assertCaptcha, writesData } from "./turnstile";
+import { assertCaptcha, needsCaptcha } from "./turnstile";
 
 // Largest accepted visitor input (serialized JSON, bytes).
 export const PUBLIC_MAX_INPUT_BYTES = 64_000;
 // Hard cap of a public function's execution time (ms).
 export const PUBLIC_MAX_TIMEOUT_MS = 10_000;
+// Largest result sent back to a visitor (serialized JSON, bytes).
+export const PUBLIC_MAX_OUTPUT_BYTES = 256_000;
 
 const TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
 const FN_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -66,6 +68,22 @@ function inputBytes(input: unknown) {
     return Infinity;
   }
 }
+
+// Does the published page call this function? A page token only reaches
+// the functions its own published sources name as a string literal
+// (`call("name", ...)`): a public function used by another page of the
+// workspace is not callable through this page's token.
+export function pageCallsFunction(files: PageFiles, name: string) {
+  const re = new RegExp(`(["'\`])${name}\\1`);
+  return Object.values(files as Record<string, unknown>).some(
+    (src) => typeof src === "string" && re.test(src),
+  );
+}
+
+// JSON Schema used for visitor input: extra top-level keys are refused
+// unless the schema explicitly allows them.
+const strictSchema = (s: Record<string, unknown>) =>
+  "additionalProperties" in s ? s : { ...s, additionalProperties: false };
 
 async function setPublic(
   ctx: TenantContext,
@@ -200,6 +218,18 @@ export const publicPagesService = {
       .where(eq(pages.publicTokenHash, tokenHash))
       .limit(1);
     if (!page || !page.enabled || page.version === null) throw unavailable();
+    const [published] = await db
+      .select({ files: pageVersions.files })
+      .from(pageVersions)
+      .where(
+        and(
+          eq(pageVersions.pageId, page.id),
+          eq(pageVersions.version, page.version),
+        ),
+      )
+      .limit(1);
+    if (!published || !pageCallsFunction(published.files, fnName))
+      throw notCallable(fnName);
     const ctx: TenantContext = {
       organizationId: page.organizationId,
       workspaceId: page.workspaceId,
@@ -207,6 +237,9 @@ export const publicPagesService = {
       untrusted: true,
     };
     let ok = false;
+    // Only calls that reach execution are audited: rejected probes would
+    // otherwise grow the audit table without bound.
+    let executed = false;
     let error: string | undefined;
     try {
       const f = await functionsService.get(ctx, fnName).catch((e: unknown) => {
@@ -225,11 +258,12 @@ export const publicPagesService = {
         throw notCallable(fnName);
       }
       const data = validateSchema(
-        f.inputSchema as Record<string, unknown>,
-        input,
+        strictSchema(f.inputSchema as Record<string, unknown>),
+        input ?? {},
         "input",
       );
-      if (writesData(f)) await assertCaptcha(meta.captcha, meta.ip);
+      if (needsCaptcha(f)) await assertCaptcha(meta.captcha, meta.ip);
+      executed = true;
       await countRun(ctx);
       const declared = (f.permissions as { secrets?: string[] }).secrets ?? [];
       const all = declared.length ? await decryptAll(ctx) : {};
@@ -240,13 +274,20 @@ export const publicPagesService = {
         source: "page",
         secrets,
         maxTimeoutMs: PUBLIC_MAX_TIMEOUT_MS,
+        visitor: true,
       });
+      if (inputBytes(r.output) > PUBLIC_MAX_OUTPUT_BYTES)
+        throw appError(
+          "pages.publicCallFailed",
+          "The request could not be completed",
+        );
       ok = true;
       return r.output;
     } catch (e) {
       error = e instanceof AppError ? e.code : "functions.failed";
       throw e;
     } finally {
+      if (executed)
       await withTenant(ctx, (tx) =>
         audit(
           tx,
@@ -262,6 +303,23 @@ export const publicPagesService = {
         ),
       ).catch(() => {});
     }
+  },
+  // Visitor page shell: the page name (tab title), or null for any closed
+  // page, so the route answers a real 404.
+  info: async (token: unknown): Promise<{ name: string } | null> => {
+    if (typeof token !== "string" || !TOKEN.test(token)) return null;
+    const [page] = await db
+      .select({
+        name: pages.name,
+        enabled: pages.publicEnabled,
+        version: pages.currentVersion,
+      })
+      .from(pages)
+      .where(eq(pages.publicTokenHash, hashPublicToken(token)))
+      .limit(1);
+    return page && page.enabled && page.version !== null
+      ? { name: page.name }
+      : null;
   },
   // Visitor page load: the published package of the page behind `token`
   // (never the draft). Same generic error as `call` for any closed page.
