@@ -156,6 +156,21 @@ export async function stepOptions(
   });
 }
 
+// JSON Schema of a dynamic object input (sub-form of the step form), loaded
+// like the choices: with the step's connection and the inputs already filled.
+export async function stepSchema(
+  type: string,
+  field: string,
+  input: Record<string, unknown>,
+) {
+  return runAction(async () => {
+    const { ctx } = await getTenant();
+    const { blocksService } = await import("@getrunbase/core/blocks");
+    const i = parseInput(optionsInput, { type, field, input });
+    return blocksService.schema(ctx, i.type, i.field, i.input);
+  });
+}
+
 // Access token of a workspace connection, for the Google Picker only: the
 // picker runs in the browser and needs the user's own token. Acceptable: it
 // requires `write` (the editor could connect that account anyway), the

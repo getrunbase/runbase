@@ -32,6 +32,8 @@ export type BlockInfo = {
   outputSchema?: unknown;
   // Inputs whose choices come from the connected account (dropdown).
   options?: string[];
+  // Object inputs whose JSON Schema comes from the connected account.
+  schemas?: string[];
 };
 
 type Case = { id: string; label?: string; value?: unknown };
@@ -143,7 +145,9 @@ export function addStep(def: Definition, type: string): Definition {
 
 // AI config of the last configured AI step (`input.ai`): prefills a new
 // AI block so the same provider, model and key are not picked again.
-export function lastAiConfig(def: Definition): Record<string, unknown> | undefined {
+export function lastAiConfig(
+  def: Definition,
+): Record<string, unknown> | undefined {
   for (const s of [...def.steps].reverse()) {
     const ai = s.input?.ai;
     if (s.type.startsWith("ai.") && ai && typeof ai === "object")
@@ -246,8 +250,12 @@ export type FormField = {
   kind: "text" | "number" | "bool" | "enum" | "list" | "json";
   required: boolean;
   options?: string[];
+  // Property schema: nested object forms recurse on it.
+  schema?: JsonSchema;
 };
-type JsonSchema = {
+export type JsonSchema = {
+  title?: string;
+  description?: string;
   type?: string | string[];
   enum?: unknown[];
   items?: JsonSchema;
@@ -260,18 +268,48 @@ export function formFields(schema: unknown): FormField[] {
   const s = schema as JsonSchema;
   return Object.entries(s?.properties ?? {}).map(([key, p]) => {
     const required = s.required?.includes(key) ?? false;
-    const t = p.type ?? p.anyOf?.find((a) => a.type)?.type;
-    const type = Array.isArray(t) ? t[0] : t;
-    if (p.enum)
-      return { key, kind: "enum", required, options: p.enum.map(String) };
-    if (type === "string") return { key, kind: "text", required };
-    if (type === "number" || type === "integer")
-      return { key, kind: "number", required };
-    if (type === "boolean") return { key, kind: "bool", required };
-    if (type === "array" && p.items?.type === "string")
-      return { key, kind: "list", required };
-    return { key, kind: "json", required };
+    return { ...fieldOf(p, key, required), schema: p };
   });
+}
+
+// Object property with its own properties: rendered as a nested form.
+export const isNestedObject = (s: JsonSchema | undefined) =>
+  !!s?.properties &&
+  typeof s.properties === "object" &&
+  (s.type === undefined || s.type === "object");
+
+// Literal inputs sent to a dynamic loader (options, schema): `{{…}}`
+// variables are only resolved at run time, so they are left out, as are
+// the `skip` keys (the dynamic input itself).
+export function literalInputs(
+  input: Record<string, unknown>,
+  skip: string[] = [],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (skip.includes(k)) continue;
+    if (
+      typeof v === "string"
+        ? v && !v.includes("{{")
+        : typeof v === "number" || typeof v === "boolean"
+    )
+      out[k] = v;
+  }
+  return out;
+}
+
+function fieldOf(p: JsonSchema, key: string, required: boolean): FormField {
+  const t = p.type ?? p.anyOf?.find((a) => a.type)?.type;
+  const type = Array.isArray(t) ? t[0] : t;
+  if (p.enum)
+    return { key, kind: "enum", required, options: p.enum.map(String) };
+  if (type === "string") return { key, kind: "text", required };
+  if (type === "number" || type === "integer")
+    return { key, kind: "number", required };
+  if (type === "boolean") return { key, kind: "bool", required };
+  if (type === "array" && p.items?.type === "string")
+    return { key, kind: "list", required };
+  return { key, kind: "json", required };
 }
 
 // Condition builder: entered value converted according to the field type and operator.
