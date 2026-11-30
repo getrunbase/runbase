@@ -164,12 +164,12 @@ const connectorOf = (type: string) =>
 
 // API key secret of a new API key step: the one used by the closest previous
 // step of the same connector (`from` and its ancestors first, then the other
-// steps from the last one), else the only secret of the workspace.
+// steps from the last one). No such step: empty, never another service's
+// secret (a workspace secret named anything could belong to any service).
 export function defaultApiKey(
   def: Definition,
   type: string,
   from: string | undefined,
-  secrets: string[],
 ): string | undefined {
   const conn = connectorOf(type);
   const parents = (id: string) =>
@@ -198,7 +198,7 @@ export function defaultApiKey(
     )
       return key;
   }
-  return secrets.length === 1 ? secrets[0] : undefined;
+  return undefined;
 }
 
 export function setTargets(

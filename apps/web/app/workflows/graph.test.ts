@@ -228,7 +228,7 @@ test("lastAiConfig: config of the last configured AI step", () => {
   );
 });
 
-test("defaultApiKey: closest previous step of the same connector, else the only secret", () => {
+test("defaultApiKey: closest previous step of the same connector, never another service's secret", () => {
   const def = {
     trigger: { type: "trigger.manual" },
     steps: [
@@ -240,15 +240,9 @@ test("defaultApiKey: closest previous step of the same connector, else the only 
     next: { a: { ok: ["d"] }, d: { ok: ["c"] } },
   } as unknown as Parameters<typeof defaultApiKey>[0];
   // From c: ancestors d then a (same connector) before b.
-  assert.equal(defaultApiKey(def, "node.apify.get", "c", []), "APIFY_ME");
+  assert.equal(defaultApiKey(def, "node.apify.get", "c"), "APIFY_ME");
   // Nothing selected: the last step of the connector.
-  assert.equal(
-    defaultApiKey(def, "node.apify.get", undefined, []),
-    "APIFY_TEAM",
-  );
-  assert.equal(defaultApiKey(def, "node.telegram.send", "c", ["ONLY"]), "ONLY");
-  assert.equal(
-    defaultApiKey(def, "node.telegram.send", "c", ["X", "Y"]),
-    undefined,
-  );
+  assert.equal(defaultApiKey(def, "node.apify.get", undefined), "APIFY_TEAM");
+  // No Telegram step yet: left empty, even with a single workspace secret.
+  assert.equal(defaultApiKey(def, "node.telegram.send", "c"), undefined);
 });
