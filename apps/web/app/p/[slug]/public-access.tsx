@@ -1,7 +1,8 @@
 "use client";
 // Public access of a page (#203), admins only: closed by default. The switch
 // is the kill switch (the URL is kept), "new link" rotates the URL token and
-// "revoke" deletes it. A token is shown once, right after it is generated.
+// "revoke" deletes it. The current link is shown again from its sealed token;
+// a token issued before tokens were stored can only be rotated.
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { GlobeIcon } from "lucide-react";
@@ -35,6 +36,7 @@ import { publicPagePath } from "@/lib/public-page-url";
 import {
   disablePublic,
   enablePublic,
+  publicLinkToken,
   publicStatus,
   revokePublic,
 } from "./public-actions";
@@ -78,7 +80,14 @@ function Confirm({
   );
 }
 
-export function PublicAccess({ id }: { id: string }) {
+export function PublicAccess({
+  id,
+  onChange,
+}: {
+  id: string;
+  // Called after any change of the public access.
+  onChange?: () => void;
+}) {
   const t = useTranslations("pages.public");
   const errorText = useErrorText();
   const [status, setStatus] = useState<Status | null>(null);
@@ -95,8 +104,10 @@ export function PublicAccess({ id }: { id: string }) {
       setError(r.error ?? null);
       if (r.error) return;
       then?.(r.data);
-      const s = await publicStatus(id);
+      const [s, l] = await Promise.all([publicStatus(id), publicLinkToken(id)]);
       if (s.data) setStatus(s.data);
+      setToken(l.data?.token ?? null);
+      onChange?.();
     });
 
   const load = (open: boolean) => {
@@ -180,12 +191,7 @@ export function PublicAccess({ id }: { id: string }) {
                 title={t("revokeTitle")}
                 description={t("revokeDescription")}
                 disabled={pending}
-                onConfirm={() =>
-                  run(
-                    () => revokePublic(id),
-                    () => setToken(null),
-                  )
-                }
+                onConfirm={() => run(() => revokePublic(id))}
               />
             </div>
           )}

@@ -15,8 +15,22 @@ export async function publicStatus(id: string) {
   });
 }
 
+// Current URL token, to copy the link again (admin only, checked by the
+// core). null: not public, or a token issued before tokens were stored.
+export async function publicLinkToken(id: string) {
+  return runAction(async () => {
+    parseInput(idSchema, id);
+    const { ctx } = await getTenant();
+    const status = await publicPagesService.status(ctx, id);
+    if (!status.enabled || !status.hasToken)
+      return { token: null, legacy: false };
+    const token = await publicPagesService.token(ctx, id);
+    return { token, legacy: token === null };
+  });
+}
+
 // Opens the page (or rotates its URL). The token comes back only when a new
-// one was generated: it is shown once, only its hash is stored.
+// one was generated; it is stored hashed and sealed (publicLinkToken).
 export async function enablePublic(id: string, rotate = false) {
   return runAction(async () => {
     parseInput(idSchema, id);

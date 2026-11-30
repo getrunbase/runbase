@@ -35,16 +35,18 @@
     "enabled": "Open to visitors",
     "on": "Public",
     "off": "Private",
-    "tokenHidden": "The link was shown when it was created. Generate a new link if you lost it.",
+    "tokenHidden": "Generate a new link to copy it from here: this one was created before links could be shown again.",
     "paused": "Paused: the link still exists and works again as soon as you reopen the page.",
     "link": "Public link",
-    "shownOnce": "Copy it now: it is shown only once.",
+    "shownOnce": "Anyone with this link can open the page.",
     "rotate": "New link",
     "rotateTitle": "Generate a new link?",
     "rotateDescription": "The current link stops working right away. Share the new one with your visitors.",
     "revoke": "Revoke link",
     "revokeTitle": "Revoke the public link?",
     "revokeDescription": "The page closes to visitors and the link stops working for good. Opening it again creates a new link.",
-    "safety": "Visitors have no access to your data: they can only call the public functions of this workspace, with checked input. Every call is logged."
+    "safety": "Visitors have no access to your data: they can only call the public functions of this workspace, with checked input. Every call is logged.",
+    "copyLink": "Copy link",
+    "linkCopied": "Public link copied"
   }
 }

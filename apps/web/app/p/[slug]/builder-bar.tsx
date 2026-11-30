@@ -12,6 +12,7 @@ import { VersionHistory } from "@/components/version-history";
 import { TopbarActions } from "@/components/topbar-actions";
 import type { ActionError } from "@/lib/action-error";
 import { useErrorText } from "@/lib/error-text";
+import { CopyPublicLink } from "./copy-public-link";
 import { PublicAccess } from "./public-access";
 import { discardDraft, pageHistory, publishPage, restorePage } from "./actions";
 
@@ -36,6 +37,8 @@ export function BuilderBar({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<ActionError | null>(null);
+  // Bumped when public access changes, to refresh the copy link button.
+  const [publicRev, setPublicRev] = useState(0);
   const errorText = useErrorText();
   const run = (fn: () => Promise<{ error?: ActionError }>, href?: string) =>
     start(async () => {
@@ -80,7 +83,10 @@ export function BuilderBar({
           {t("discard")}
         </Button>
       )}
-      {admin && <PublicAccess id={id} />}
+      {admin && (
+        <PublicAccess id={id} onChange={() => setPublicRev((n) => n + 1)} />
+      )}
+      {admin && <CopyPublicLink id={id} rev={publicRev} />}
       <VersionHistory
         current={current ?? 0}
         load={() => pageHistory(id)}
