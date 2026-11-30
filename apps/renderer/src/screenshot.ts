@@ -235,6 +235,7 @@ export async function componentScreenshot(
               document.body.style.background = "var(--background)";
             });
             await interact(page, input.interactions ?? [], report);
+            report.errors.push(...(await frameErrors(page)));
             report.shots.push({
               viewport,
               theme,
@@ -271,6 +272,28 @@ export function codeErrors(doc: Document = document) {
     (e) =>
       `component ${e.getAttribute("data-code-block")}: ${e.getAttribute("data-code-error")}`,
   );
+}
+// Kit block errors (BlockState `data-state="error"`) shown inside the page
+// code: the component caught a failed SDK call, nothing is thrown or logged.
+export function blockErrors(doc: Document = document) {
+  return [...doc.querySelectorAll('[data-state="error"]')].map(
+    (e) =>
+      `block error: ${[...e.children]
+        .map((c) => (c.textContent ?? "").trim())
+        .filter(Boolean)
+        .join(": ")
+        .slice(0, 300)}`,
+  );
+}
+// Collected from every frame (the page code runs in a sandbox iframe;
+// evaluate goes through CDP, so the frame CSP does not apply).
+async function frameErrors(page: Page) {
+  const all = await Promise.all(
+    page
+      .frames()
+      .map((f) => f.evaluate(blockErrors as () => string[]).catch(() => [])),
+  );
+  return [...new Set(all.flat())];
 }
 const SETTLE_MS = 8_000;
 
@@ -315,6 +338,7 @@ export async function pageScreenshot(input: {
         report.errors.push(
           ...(await page.evaluate(codeErrors as () => string[])),
         );
+        report.errors.push(...(await frameErrors(page)));
         await page.waitForTimeout(300);
         if (input.audit) report.a11y = await audit(page);
         report.shots.push({
