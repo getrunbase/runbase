@@ -57,15 +57,37 @@ function withAttribution(req: NextRequest, res: Response) {
 const isPublicPath = (pathname: string) =>
   pathname.startsWith("/public/") || pathname.startsWith("/api/public/");
 
-function anonymous(req: NextRequest) {
+// Public page shell (/public/<token>, not its bundle): a closed, revoked or
+// unknown page answers a real 404. The page itself also calls notFound(),
+// but the root loading boundary starts streaming first, so its status
+// would stay 200. Rewritten here, before any rendering, to a path that
+// matches no route: Next renders the root not-found page with a 404 status.
+export const CLOSED_PUBLIC_PAGE = "/public/closed/not-found";
+const PUBLIC_PAGE = /^\/public\/([^/]+)\/?$/;
+const PUBLIC_TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
+async function publicPageOpen(pathname: string) {
+  const token = PUBLIC_PAGE.exec(pathname)?.[1];
+  if (token === undefined) return true;
+  if (!PUBLIC_TOKEN.test(token)) return false;
+  // Loaded only here: the database client stays out of other requests.
+  const { publicPagesService } = await import("@getrunbase/core/pages/public");
+  return (await publicPagesService.info(token)) !== null;
+}
+
+async function anonymous(req: NextRequest) {
   const headers = new Headers(req.headers);
   const locale = req.cookies.get("NEXT_LOCALE")?.value;
   headers.delete("cookie");
-  if (locale) headers.set("cookie", `NEXT_LOCALE=${encodeURIComponent(locale)}`);
+  if (locale)
+    headers.set("cookie", `NEXT_LOCALE=${encodeURIComponent(locale)}`);
   // Read by the root layout: no third-party head scripts (analytics) on a
   // public page, whose URL holds the access token.
   headers.set(PUBLIC_REQUEST_HEADER, "1");
-  const res = NextResponse.next({ request: { headers } });
+  const res = (await publicPageOpen(req.nextUrl.pathname))
+    ? NextResponse.next({ request: { headers } })
+    : NextResponse.rewrite(new URL(CLOSED_PUBLIC_PAGE, req.url), {
+        request: { headers },
+      });
   // Not framable by other sites (clickjacking of a public form).
   res.headers.set("X-Frame-Options", "DENY");
   res.headers.set("Content-Security-Policy", publicCsp(req.nextUrl.pathname));
