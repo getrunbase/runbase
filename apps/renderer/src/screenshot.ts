@@ -127,22 +127,35 @@ async function interact(page: Page, steps: Interaction[], report: ShotReport) {
   if (steps.length) await page.waitForTimeout(200);
 }
 
-const capture = (page: Page) =>
-  page.screenshot({
-    type: "png",
-    fullPage: true,
-    clip: undefined,
-    animations: "disabled",
-  });
+// Two animation frames in every frame. The page code runs in a sandboxed
+// iframe that Chromium renders out of process and only rasters near the
+// viewport: a fullPage capture shot right after growing the viewport comes
+// out blank below the first ~1100 px.
+const repainted = (page: Page) =>
+  Promise.all(
+    page.frames().map((f) =>
+      f
+        .evaluate(
+          () =>
+            new Promise<void>((r) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => r())),
+            ),
+        )
+        .catch(() => {}),
+    ),
+  );
 
-// Height clipped to MAX_HEIGHT px.
+// Viewport grown to the page height (clipped to MAX_HEIGHT px), repaint
+// awaited, then a plain viewport capture.
 async function clamp(page: Page, viewport: Viewport) {
   const h = await page.evaluate(() => document.documentElement.scrollHeight);
-  if (h > MAX_HEIGHT)
-    await page.setViewportSize({ ...SIZES[viewport], height: MAX_HEIGHT });
-  return h > MAX_HEIGHT
-    ? page.screenshot({ type: "png", animations: "disabled" })
-    : capture(page);
+  const height = Math.min(Math.max(h, SIZES[viewport].height), MAX_HEIGHT);
+  if (height !== SIZES[viewport].height) {
+    await page.setViewportSize({ ...SIZES[viewport], height });
+    await repainted(page);
+    await page.waitForTimeout(300);
+  }
+  return page.screenshot({ type: "png", animations: "disabled" });
 }
 
 // Emulates the iframe parent: the runtime page is loaded top-level
