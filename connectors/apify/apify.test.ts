@@ -203,3 +203,47 @@ test("manifest: secret, domain, options", () => {
   assert.deepEqual(m.options, ["actorId"]);
   assert.equal(getDatasetItems.manifest().sideEffect, false);
 });
+
+test("apify.run_actor: input schema is read from the actor's default build", async () => {
+  const urls: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input) => {
+    urls.push(String(input));
+    return new Response(
+      JSON.stringify({
+        data: {
+          inputSchema: JSON.stringify({
+            title: "In",
+            type: "object",
+            properties: { q: { type: "string", title: "Query" } },
+          }),
+        },
+      }),
+      { status: 200 },
+    );
+  };
+  const s = await runActor.loadSchema(
+    "input",
+    { actorId: "compass/crawler-google-places" },
+    { fetch, secrets: { APIFY_TOKEN: "t" } },
+  );
+  assert.equal(
+    urls[0],
+    "https://api.apify.com/v2/acts/compass~crawler-google-places/builds/default",
+  );
+  assert.equal(s.type, "object");
+  assert.deepEqual(Object.keys(s.properties as object), ["q"]);
+});
+
+test("apify.run_actor: no actor picked gives an empty schema without a call", async () => {
+  const s = await runActor.loadSchema(
+    "input",
+    {},
+    {
+      fetch: async () => {
+        throw new Error("no call expected");
+      },
+      secrets: { APIFY_TOKEN: "t" },
+    },
+  );
+  assert.deepEqual(s, { type: "object", properties: {} });
+});

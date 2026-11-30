@@ -103,6 +103,9 @@
           },
           "options": [
             "actorId"
+          ],
+          "schemas": [
+            "input"
           ]
         },
         {

@@ -97,6 +97,25 @@ const actorOptions = async (i: Record<string, unknown>, ctx: NodeContext) => {
     .map(actorOption);
 };
 
+// Input schema of the picked actor, read live from its default build so the
+// step form always matches the actor. Apify input schemas are JSON Schema
+// objects (plus editor hints the form ignores).
+const actorInputSchema = async (
+  i: Record<string, unknown>,
+  ctx: NodeContext,
+) => {
+  const id = typeof i.actorId === "string" ? normaliseActorId(i.actorId) : "";
+  if (!id || id.includes("{{")) return { type: "object", properties: {} };
+  const r = await api<{
+    data?: { inputSchema?: unknown; actorDefinition?: { input?: unknown } };
+  }>(ctx, "GET", `/acts/${enc(id)}/builds/default`);
+  let schema = r?.data?.inputSchema ?? r?.data?.actorDefinition?.input;
+  if (typeof schema === "string") schema = JSON.parse(schema);
+  if (!schema || typeof schema !== "object")
+    return { type: "object", properties: {} };
+  return { ...(schema as Record<string, unknown>), type: "object" };
+};
+
 const actorId = z
   .string()
   .min(1)
@@ -109,6 +128,7 @@ export const runActor = defineNode({
     "Starts an Apify actor with a JSON input and waits up to 60 seconds for it to finish. Read the results with apify.get_dataset_items on defaultDatasetId; if status is still RUNNING, read them in a later step.",
   auth: apifyAuth,
   options: { actorId: actorOptions },
+  schemas: { input: actorInputSchema },
   inputs: z.object({
     actorId,
     search: z
