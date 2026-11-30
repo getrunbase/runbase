@@ -3,7 +3,12 @@
 // Capped read: beyond BODY_MAX_BYTES, 413.
 import { checkWebhookMapping } from "@getrunbase/core/triggers";
 import { receiveWebhook } from "@getrunbase/core/webhooks";
-import { BodyTooLarge, readBounded, tooLarge } from "@/lib/request-limits";
+import {
+  BodyTooLarge,
+  guardPublicRoute,
+  readBounded,
+  tooLarge,
+} from "@/lib/request-limits";
 
 export async function POST(
   req: Request,
@@ -11,6 +16,10 @@ export async function POST(
 ) {
   const { id } = await params;
   let body: string;
+  // Not behind the middleware (see middleware.ts matcher): 413/429 here,
+  // before the body is read.
+  const refused = await guardPublicRoute(req, "hooks");
+  if (refused) return refused;
   try {
     body = await readBounded(req);
   } catch (e) {
