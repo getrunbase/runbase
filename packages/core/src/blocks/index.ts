@@ -9,6 +9,7 @@ import { decryptAll } from "../secrets";
 import type { TenantContext } from "../tenant";
 import * as catalog from "./catalog";
 import { connectorBlocks, NODE_PREFIX } from "./connectors";
+import { API_KEY_INPUT } from "@getrunbase/node-sdk";
 import { triggerVariants } from "../triggers/schema";
 
 export * from "./block";
@@ -174,6 +175,8 @@ export const blocksService = {
         ...(b.app ? { app: b.app } : {}),
         ...(b.optionFields?.length ? { options: [...b.optionFields] } : {}),
         ...(b.schemaFields?.length ? { schemas: [...b.schemaFields] } : {}),
+        // API key nodes: `apiKey.input` holds the NAME of a workspace secret.
+        ...(b.apiKey ? { apiKey: { ...b.apiKey, input: API_KEY_INPUT } } : {}),
         inputSchema: z.toJSONSchema(b.inputSchema) as unknown,
         outputSchema: z.toJSONSchema(b.outputSchema) as unknown,
       }))

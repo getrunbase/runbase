@@ -74,7 +74,8 @@
     "newDescription": "The value is encrypted and never shown again, not even to your AI. Only its name is kept here.",
     "value": "Value",
     "missing": "The credential {name} does not exist in this workspace.",
-    "insert": "Insert a credential"
+    "insert": "Insert a credential",
+    "getKey": "Get your key"
   },
   "connectionPicker": {
     "placeholder": "Choose a {provider} account",

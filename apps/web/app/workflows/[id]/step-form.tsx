@@ -52,7 +52,10 @@ export function SchemaForm({
   scope,
   options,
   schemas,
+  apiKey,
 }: {
+  // API key nodes: the `apiKey` input names a workspace secret.
+  apiKey?: { label: string; keyUrl?: string };
   // Block type: OAuth nodes get an account selector.
   type?: string;
   // Inputs with choices loaded from the connected account (dropdowns).
@@ -76,9 +79,14 @@ export function SchemaForm({
     onChange(next);
   };
   // Account first on steps that need a connection.
+  const first = (k: string) =>
+    k === "connection" || (!!apiKey && k === "apiKey");
   const fields = formFields(schema).sort(
-    (a, b) => +(b.key === "connection") - +(a.key === "connection"),
+    (a, b) => +first(b.key) - +first(a.key),
   );
+  // No API key chosen: loaders would fail, show a hint instead.
+  const needKey =
+    !!apiKey && !(typeof value.apiKey === "string" && value.apiKey);
   const secretNames = useSecretNames();
   const dynamic = (k: string) => options?.includes(k) ?? false;
   const typed = (k: string) => schemas?.includes(k) ?? false;
@@ -99,12 +107,14 @@ export function SchemaForm({
   const folded = (f: (typeof fields)[number]) =>
     !!type?.startsWith("node.") &&
     !f.required &&
-    f.key !== "connection" &&
+    !first(f.key) &&
     !dynamic(f.key) &&
     !typed(f.key);
   const field = (f: (typeof fields)[number]) => (
     <div key={f.key} className="space-y-1">
-      {f.key === "recordId" || f.key === "id" ? (
+      {apiKey && f.key === "apiKey" ? (
+        <Label>{apiKey.label} *</Label>
+      ) : f.key === "recordId" || f.key === "id" ? (
         <RecordField
           value={value[f.key]}
           scope={scope}
@@ -152,7 +162,20 @@ export function SchemaForm({
           onChange={(n) => set("connection", n)}
         />
       )}
-      {f.kind === "text" && dynamic(f.key) && (
+      {apiKey && f.key === "apiKey" && (
+        <SecretSelect
+          value={String(value.apiKey ?? "")}
+          onChange={(n) => set("apiKey", n)}
+          keyUrl={apiKey.keyUrl}
+          placeholder={tf("apiKeyPlaceholder")}
+        />
+      )}
+      {needKey && (dynamic(f.key) || typed(f.key)) && (
+        <p className="text-muted-foreground text-xs">
+          {tf("apiKeyNeeded", { label: apiKey!.label })}
+        </p>
+      )}
+      {!needKey && f.kind === "text" && dynamic(f.key) && (
         <OptionsSelect
           type={type}
           field={f.key}
@@ -163,6 +186,7 @@ export function SchemaForm({
         />
       )}
       {!(provider && f.key === "connection") &&
+        !(apiKey && f.key === "apiKey") &&
         !dynamic(f.key) &&
         f.key !== "object" &&
         f.key !== "objects" &&
@@ -286,7 +310,7 @@ export function SchemaForm({
           onChange={(v) => set("ai", v)}
         />
       )}
-      {typed(f.key) && (
+      {!needKey && typed(f.key) && (
         <DynamicSchemaField
           type={type}
           field={f.key}

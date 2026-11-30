@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState } from "react";
-import { KeyRound, Plus } from "lucide-react";
+import { ExternalLink, KeyRound, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { createSecret } from "@/app/settings/secrets/actions";
 import { Badge } from "@getrunbase/ui/components/ui/badge";
@@ -47,10 +47,13 @@ export function NewSecretDialog({
   onOpenChange,
   defaultName,
   onCreated,
+  keyUrl,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   defaultName?: string;
+  // Page where the user gets the key (API key connectors).
+  keyUrl?: string;
   onCreated: (name: string) => void;
 }) {
   const t = useTranslations("common.secretPicker");
@@ -79,6 +82,17 @@ export function NewSecretDialog({
           <div className="space-y-2">
             <Label htmlFor="new-secret-value">{t("value")}</Label>
             <Input id="new-secret-value" type="password" autoComplete="off" />
+            {keyUrl && (
+              <a
+                href={keyUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary inline-flex items-center gap-1 text-xs hover:underline"
+              >
+                {t("getKey")}
+                <ExternalLink className="size-3" />
+              </a>
+            )}
           </div>
           {error && <p className="text-destructive text-sm">{error}</p>}
         </div>
@@ -120,7 +134,9 @@ export function SecretSelect({
   disabled,
   placeholder,
   defaultNewName,
+  keyUrl,
 }: {
+  keyUrl?: string;
   value?: string;
   onChange?: (name: string) => void;
   secrets?: string[];
@@ -178,6 +194,7 @@ export function SecretSelect({
         open={dialog}
         onOpenChange={setDialog}
         defaultName={defaultNewName}
+        keyUrl={keyUrl}
         onCreated={(n) => {
           setAdded((a) => [...a, n]);
           pick(n);

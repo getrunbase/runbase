@@ -208,3 +208,63 @@ test("workflow: connector node run with the workspace secrets", async (t) => {
     await worker.close();
   }
 });
+
+test("apiKey node: the step names a secret, only that one reaches ctx.apiKey", async (t) => {
+  if (!process.env.DATABASE_URL) return t.skip("DATABASE_URL required");
+  process.env.RUNBASE_CONNECTORS_DIRS = FIXTURES;
+  const listed = (await blocksService.list()).find(
+    (b) => b.type === "node.keyed.whoami",
+  );
+  assert.deepEqual("apiKey" in listed! && listed.apiKey, {
+    label: "Keyed token",
+    keyUrl: "https://keyed.test/keys",
+    input: "apiKey",
+  });
+  // Nodes with fixed secrets only: no apiKey field.
+  const echo = (await blocksService.list()).find(
+    (b) => b.type === "node.echo.shout",
+  );
+  assert.equal("apiKey" in echo!, false);
+  const { secretsService } = await import("../secrets");
+  const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+  const [org] =
+    await sql`insert into organizations (name) values ('Keyed') returning id`;
+  const [ws] =
+    await sql`insert into workspaces (organization_id, name) values (${org!.id}, 'Default') returning id`;
+  const uid = crypto.randomUUID();
+  await sql`insert into "user" (id, name, email) values (${uid}, 'k', ${uid + "@x.io"})`;
+  await sql`insert into memberships (user_id, organization_id, role) values (${uid}, ${org!.id}, 'owner')`;
+  await sql.end();
+  const ctx: TenantContext = {
+    organizationId: org!.id,
+    workspaceId: ws!.id,
+    actor: { userId: uid },
+  };
+  const b = (await getBlock(ctx, "node.keyed.whoami"))!;
+  assert.deepEqual(b.apiKey, {
+    label: "Keyed token",
+    keyUrl: "https://keyed.test/keys",
+  });
+  const bctx = blockContext(ctx);
+  await assert.rejects(
+    b.run(b.inputSchema.parse({}), bctx),
+    (e: { code?: string }) => e.code === "blocks.apiKeyMissing",
+  );
+  await assert.rejects(
+    b.run(b.inputSchema.parse({ apiKey: "NOPE" }), bctx),
+    (e: { code?: string }) => e.code === "blocks.apiKeySecretNotFound",
+  );
+  await secretsService.set(ctx, "MY_KEYED_TOKEN", "kt-123456");
+  await secretsService.set(ctx, "OTHER", "other-value");
+  const r = await b.run(
+    b.inputSchema.parse({ apiKey: "MY_KEYED_TOKEN" }),
+    bctx,
+  );
+  assert.deepEqual(r, { branch: "ok", output: { len: 9, head: "kt" } });
+  assert.deepEqual(
+    await blocksService.options(ctx, "node.keyed.whoami", "pick", {
+      apiKey: "MY_KEYED_TOKEN",
+    }),
+    [{ value: "kt", label: "head" }],
+  );
+});

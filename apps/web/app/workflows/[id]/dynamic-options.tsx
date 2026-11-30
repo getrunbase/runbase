@@ -29,7 +29,7 @@ export function useOptions(
   }>();
   // Literal values only: variables are resolved at run time, not here.
   const sent: StepInput = {};
-  for (const k of ["connection", ...deps]) {
+  for (const k of ["connection", "apiKey", ...deps]) {
     const v = input[k];
     if (typeof v === "string" && v && !v.includes("{{")) sent[k] = v;
   }

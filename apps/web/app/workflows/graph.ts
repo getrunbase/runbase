@@ -34,6 +34,8 @@ export type BlockInfo = {
   options?: string[];
   // Object inputs whose JSON Schema comes from the connected account.
   schemas?: string[];
+  // API key node: the `apiKey` input names the workspace secret holding it.
+  apiKey?: { label: string; keyUrl?: string };
 };
 
 type Case = { id: string; label?: string; value?: unknown };
@@ -154,6 +156,49 @@ export function lastAiConfig(
       return ai as Record<string, unknown>;
   }
   return undefined;
+}
+
+// Connector of a node type: "node.apify.run" -> "node.apify".
+const connectorOf = (type: string) =>
+  type.startsWith("node.") ? type.split(".").slice(0, 2).join(".") : undefined;
+
+// API key secret of a new API key step: the one used by the closest previous
+// step of the same connector (`from` and its ancestors first, then the other
+// steps from the last one), else the only secret of the workspace.
+export function defaultApiKey(
+  def: Definition,
+  type: string,
+  from: string | undefined,
+  secrets: string[],
+): string | undefined {
+  const conn = connectorOf(type);
+  const parents = (id: string) =>
+    Object.entries(def.next ?? {})
+      .filter(([, bs]) => Object.values(bs).some((ids) => ids.includes(id)))
+      .map(([p]) => p);
+  const order: string[] = [];
+  for (let queue = from ? [from] : []; queue.length;) {
+    const id = queue.shift()!;
+    if (order.includes(id)) continue;
+    order.push(id);
+    queue.push(...parents(id));
+  }
+  for (const s of [...def.steps].reverse())
+    if (!order.includes(s.id)) order.push(s.id);
+  for (const id of order) {
+    const s = def.steps.find((x) => x.id === id);
+    const key = s?.input?.apiKey;
+    if (
+      s &&
+      conn &&
+      connectorOf(s.type) === conn &&
+      typeof key === "string" &&
+      key &&
+      !key.includes("{{")
+    )
+      return key;
+  }
+  return secrets.length === 1 ? secrets[0] : undefined;
 }
 
 export function setTargets(

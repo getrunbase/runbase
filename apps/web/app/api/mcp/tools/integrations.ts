@@ -21,7 +21,8 @@ export function defineIntegrationTools(server: McpServer, ctx: TenantContext) {
   server.registerTool(
     "secrets.list",
     {
-      description: "Lists the workspace secret names (never the values).",
+      description:
+        "Lists the workspace secret names (never the values). Pass a name as the `apiKey` input of a connector node that needs an API key.",
     },
     () => run(() => secretsService.list(ctx)),
   );

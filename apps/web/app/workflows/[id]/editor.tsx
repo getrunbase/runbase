@@ -11,6 +11,7 @@ import {
   addEntry,
   addStep,
   lastAiConfig,
+  defaultApiKey,
   branchesOf,
   connect,
   disconnect,
@@ -37,6 +38,7 @@ import { WorkflowBar } from "./workflow-bar";
 import { RecordSearch, type Link } from "./record-search";
 import { TriggerForm } from "./trigger-form";
 import { StepPanel } from "./step-panel";
+import { useSecretNames } from "@/components/secret-select";
 import { RunResults, type DryRun } from "./run-results";
 
 // React Flow loaded on demand (kept out of the page's First Load JS).
@@ -106,6 +108,7 @@ export function WorkflowEditor({
   const block = blocks.find((b) => b.type === step?.type);
   // Object of the triggering record; manual trigger: the one from a
   // condition that tests `{{record.id}}`.
+  const secretNames = useSecretNames();
   const record = (def.trigger.object ??
     def.steps.find(
       (s) =>
@@ -208,9 +211,15 @@ export function WorkflowEditor({
                 const id = next.steps.at(-1)!.id;
                 // New AI block: same AI config as the last configured one.
                 const ai = t.startsWith("ai.") ? lastAiConfig(def) : undefined;
+                // API key node: same secret as the previous step of the
+                // same connector, else the only workspace secret.
+                const apiKey = blocks.find((b) => b.type === t)?.apiKey
+                  ? defaultApiKey(def, t, selected ?? undefined, secretNames)
+                  : undefined;
                 next = setInput(next, id, {
                   ...defaults(t, record),
                   ...(ai && { ai }),
+                  ...(apiKey && { apiKey }),
                 });
                 // Linked to the selected step (first free branch), or to the
                 // trigger if it is selected.

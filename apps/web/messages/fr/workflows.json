@@ -581,7 +581,9 @@
     "cellsHelp": "Plage facultative dans l’onglet, par ex. A2:C10. Vide : tout l’onglet.",
     "firstRowHeaders": "La première ligne contient les noms de colonnes",
     "rowsJson": "Lignes (JSON)",
-    "rowsJsonHelp": "Pour ajouter plusieurs lignes ou une liste d’une étape précédente : un tableau d’objets indexés par nom de colonne."
+    "rowsJsonHelp": "Pour ajouter plusieurs lignes ou une liste d’une étape précédente : un tableau d’objets indexés par nom de colonne.",
+    "apiKeyPlaceholder": "Choisir le secret qui contient la clé",
+    "apiKeyNeeded": "Choisissez d'abord la clé API ({label}) pour charger ce champ."
   },
   "pickers": {
     "chooseObject": "Choisir une table",

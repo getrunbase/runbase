@@ -104,8 +104,9 @@ export const hello = defineNode({
   description: "Returns a greeting.",
   inputs: z.object({ name: z.string().min(1) }),
   outputs: z.object({ message: z.string() }),
-  // Secrets and network domains the node needs:
-  // auth: { secrets: ["API_KEY"], domains: ["api.example.com"] },
+  // API key and network domains the node needs (the key reaches run as
+  // ctx.apiKey; the user picks which workspace secret holds it):
+  // auth: { apiKey: { label: "Example API key", keyUrl: "https://example.com/keys" }, domains: ["api.example.com"] },
   // Examples run without network: keep them for nodes that make no request.
   examples: [{ input: { name: "Ada" }, output: { message: "Hello Ada" } }],
   run: async ({ name }) => ({ message: \`Hello \${name}\` }),
@@ -114,7 +115,7 @@ export const hello = defineNode({
 export default [hello];
 `,
     [`${name}.test.ts`]: `// ${name} connector. Nodes that call an API: pass a mocked fetch,
-// \`execute(input, { fetch, secrets })\`, never a real network call.
+// \`execute(input, { fetch, apiKey })\`, never a real network call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hello } from "./index";
@@ -159,7 +160,10 @@ export async function testConnector(
     }
     for (const [i, ex] of (n.examples ?? []).entries()) {
       try {
-        const { output } = await n.execute(ex.input, { secrets: ex.secrets });
+        const { output } = await n.execute(ex.input, {
+          secrets: ex.secrets,
+          apiKey: ex.apiKey,
+        });
         if (ex.output !== undefined && !isDeepStrictEqual(output, ex.output))
           fail(
             `${n.id}: example ${i + 1}: expected ${JSON.stringify(ex.output)}, got ${JSON.stringify(output)}`,

@@ -25,9 +25,21 @@ export type NodeOAuth = {
   authorizeParams?: Record<string, string>;
 };
 
+// API key a node needs. The connector never names a secret: the user (step
+// form) or the agent (MCP) picks any workspace secret in the step's
+// `apiKey` input, and the core passes its value as `ctx.apiKey`.
+export type NodeApiKey = {
+  // What the key is, shown next to the field (e.g. "Apify API token").
+  label: string;
+  // Where the user gets the key (link in the step form).
+  keyUrl?: string;
+};
+
 export type NodeAuth = {
-  // Workspace vault secrets read by the node (`ctx.secrets`).
+  // Workspace vault secrets read by the node (`ctx.secrets`), by fixed name.
+  // Prefer `apiKey` for a service key: the user names the secret freely.
   secrets?: string[];
+  apiKey?: NodeApiKey;
   // Reachable domains (fetch); no network if empty.
   domains?: string[];
   oauth?: NodeOAuth;
@@ -40,9 +52,19 @@ export const OAUTH_TOKEN_SECRET = "__RUNBASE_OAUTH_TOKEN";
 // (optional when the workspace has a single connection for the provider).
 export const CONNECTION_INPUT = "connection";
 
+// Input added to API key nodes: NAME of the workspace secret holding the key
+// (never the value). The core decrypts that one secret and passes it as
+// `ctx.apiKey`.
+export const API_KEY_INPUT = "apiKey";
+
+// Reserved secret carrying the resolved API key into the sandbox.
+export const API_KEY_SECRET = "__RUNBASE_API_KEY";
+
 export type NodeContext = {
   secrets: Record<string, string>;
   fetch: typeof fetch;
+  // Value of the API key picked in the step (`auth.apiKey` nodes), else "".
+  apiKey: string;
   // Test run.
   test: boolean;
 };
@@ -55,6 +77,8 @@ export type NodeExample = {
   // Expected output (strict comparison); absent: only validation counts.
   output?: unknown;
   secrets?: Record<string, string>;
+  // Value passed as `ctx.apiKey`.
+  apiKey?: string;
 };
 
 // Choice offered for an input in the step form (dropdown).
@@ -131,7 +155,12 @@ export type NodeManifest = {
   description: string;
   branches: string[];
   sideEffect: boolean;
-  auth: { secrets: string[]; domains: string[]; oauth?: NodeOAuth };
+  auth: {
+    secrets: string[];
+    domains: string[];
+    oauth?: NodeOAuth;
+    apiKey?: NodeApiKey;
+  };
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
   // Input keys with an options loader (absent: none).
@@ -193,21 +222,53 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
     throw new Error(`defineNode ${config.id}: OAuth nodes need object inputs`);
   if (oauth && !config.auth?.domains?.length)
     throw new Error(`defineNode ${config.id}: OAuth nodes need auth.domains`);
-  // OAuth nodes take an optional connection name.
+  const apiKey = config.auth?.apiKey;
+  if (apiKey && !(config.inputs instanceof z.ZodObject))
+    throw new Error(
+      `defineNode ${config.id}: API key nodes need object inputs`,
+    );
+  if (apiKey && !apiKey.label?.trim())
+    throw new Error(`defineNode ${config.id}: auth.apiKey needs a label`);
+  if (
+    apiKey &&
+    API_KEY_INPUT in (config.inputs as unknown as z.ZodObject).shape
+  )
+    throw new Error(
+      `defineNode ${config.id}: "${API_KEY_INPUT}" is a reserved input of API key nodes`,
+    );
+  // OAuth nodes take an optional connection name; API key nodes the name of
+  // the workspace secret holding the key (checked by the core before a run).
+  const extra = {
+    ...(oauth && {
+      [CONNECTION_INPUT]: z
+        .string()
+        .optional()
+        .describe(`Name of the ${oauth.provider} connection to use`),
+    }),
+    ...(apiKey && {
+      [API_KEY_INPUT]: z
+        .string()
+        .optional()
+        .describe(
+          `Name of the workspace secret holding the ${apiKey.label} (not the value)`,
+        ),
+    }),
+  };
   const inputs = (
-    oauth
-      ? (config.inputs as unknown as z.ZodObject).extend({
-          [CONNECTION_INPUT]: z
-            .string()
-            .optional()
-            .describe(`Name of the ${oauth.provider} connection to use`),
-        })
+    Object.keys(extra).length
+      ? (config.inputs as unknown as z.ZodObject).extend(extra)
       : config.inputs
   ) as I;
   const auth = {
     secrets: [...(config.auth?.secrets ?? [])],
     domains: [...(config.auth?.domains ?? [])],
     ...(oauth && { oauth: { ...oauth, scopes: [...oauth.scopes] } }),
+    ...(apiKey && {
+      apiKey: {
+        label: apiKey.label,
+        ...(apiKey.keyUrl && { keyUrl: apiKey.keyUrl }),
+      },
+    }),
   };
   const sideEffect = config.sideEffect ?? auth.domains.length > 0;
   const loaders = config.options ?? {};
@@ -244,6 +305,7 @@ export function defineNode<I extends z.ZodType, O extends z.ZodType>(
   const ctxOf = (ctx: Partial<NodeContext>): NodeContext => ({
     secrets: ctx.secrets ?? {},
     fetch: ctx.fetch ?? noNetwork,
+    apiKey: ctx.apiKey ?? "",
     test: ctx.test ?? false,
   });
 
