@@ -12,11 +12,15 @@ import { readBundle } from "./read-bundle";
 export function LivePage({
   id,
   draft,
+  shot,
   src,
   objects,
 }: {
   id: string;
   draft: boolean;
+  // Screenshot: auto height (the iframe follows its content) so the
+  // full-page capture sees the whole page, not a scrolling frame.
+  shot?: boolean;
   src: string;
   objects: string[];
 }) {
@@ -24,7 +28,7 @@ export function LivePage({
   const errorText = useErrorText();
   const host = useMemo<CodeHost>(
     () => ({
-      screen: true,
+      screen: !shot,
       bundle: async () => {
         // Immutable URL (preloaded by the page): same-origin GET, so the
         // session cookie or the capture token header goes along.
@@ -43,7 +47,7 @@ export function LivePage({
           `/p/${to.page}${to.recordId ? `?record=${to.recordId}` : ""}`,
         ),
     }),
-    [id, draft, src, objects, router, errorText],
+    [id, draft, shot, src, objects, router, errorText],
   );
   return <CodeFrame id={id} props={{}} host={host} />;
 }
