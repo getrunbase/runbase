@@ -22,9 +22,12 @@ jobs:
         with:
           fetch-depth: 0
       # gitleaks-action needs a paid license for organisation repos, so run the CLI image directly.
+      # Scans the history of the checked-out commit only (--log-opts=HEAD): with
+      # fetch-depth 0 the default `--all` would also scan every other branch, so a
+      # finding on one branch would fail every pull request.
       - run: >-
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.18.4
-          detect --source /repo --config /repo/.gitleaks.toml --redact --verbose
+          detect --source /repo --config /repo/.gitleaks.toml --redact --verbose --log-opts=HEAD
 
   lint:
     name: Lint

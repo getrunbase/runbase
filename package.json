@@ -12,6 +12,7 @@
     "dev:docs": "pnpm --filter @getrunbase/docs dev",
     "bootstrap": "node scripts/bootstrap.mjs",
     "build": "pnpm -r build",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "lint": "eslint . && node scripts/check-placeholders.mjs && node scripts/check-cycles.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test && pnpm test:licenses",
