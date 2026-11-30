@@ -25,6 +25,7 @@ import { countRun } from "../quotas";
 import { decryptAll } from "../secrets";
 import { withTenant, type TenantContext } from "../tenant";
 import { isUuid } from "../lib/uuid";
+import { pagesService } from "./index";
 import { assertCaptcha, writesData } from "./turnstile";
 
 // Largest accepted visitor input (serialized JSON, bytes).
@@ -260,6 +261,39 @@ export const publicPagesService = {
           },
         ),
       ).catch(() => {});
+    }
+  },
+  // Visitor page load: the published package of the page behind `token`
+  // (never the draft). Same generic error as `call` for any closed page.
+  bundle: async (token: unknown) => {
+    if (typeof token !== "string" || !TOKEN.test(token)) throw unavailable();
+    const tokenHash = hashPublicToken(token);
+    const [page] = await db
+      .select({
+        id: pages.id,
+        organizationId: pages.organizationId,
+        workspaceId: pages.workspaceId,
+        enabled: pages.publicEnabled,
+        version: pages.currentVersion,
+      })
+      .from(pages)
+      .where(eq(pages.publicTokenHash, tokenHash))
+      .limit(1);
+    if (!page || !page.enabled || page.version === null) throw unavailable();
+    const ctx: TenantContext = {
+      organizationId: page.organizationId,
+      workspaceId: page.workspaceId,
+      actor: { visitor: { pageId: page.id, tokenHash }, scopes: ["read"] },
+      untrusted: true,
+    };
+    try {
+      const b = await pagesService.bundle(ctx, page.id);
+      return { pageId: page.id, bundle: b.bundle, sources: b.sources };
+    } catch (e) {
+      // Page closed between the lookup and this transaction.
+      if (e instanceof AppError && e.code === "auth.accessDenied")
+        throw unavailable();
+      throw e;
     }
   },
 };

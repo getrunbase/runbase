@@ -16,6 +16,8 @@ const IP_KEYS = {
   ingest: "IP_RATE_INGEST",
   auth: "IP_RATE_AUTH",
   mcp: "IP_RATE_MCP",
+  // Public page gateway (/api/public/call), limited in its route handler.
+  public: "IP_RATE_PUBLIC",
 } as const;
 export type IpBucket = keyof typeof IP_KEYS;
 const ipLimit = (b: IpBucket) => env()[IP_KEYS[b]];

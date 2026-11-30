@@ -23,3 +23,17 @@ test("sign-in wall: the header does not open other pages", async () => {
     true,
   );
 });
+
+test("public pages: no sign-in wall and the session cookie is stripped", async () => {
+  for (const path of ["/public/abc", "/api/public/call"]) {
+    const r = await middleware(
+      req(path, {
+        cookie: "better-auth.session_token=abc; NEXT_LOCALE=fr",
+      }),
+    );
+    assert.equal(toLogin(r), false);
+    const fwd = r.headers.get("x-middleware-request-cookie") ?? "";
+    assert.doesNotMatch(fwd, /session_token/);
+    assert.match(fwd, /NEXT_LOCALE=fr/);
+  }
+});

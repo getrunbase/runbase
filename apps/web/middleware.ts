@@ -50,8 +50,23 @@ function withAttribution(req: NextRequest, res: Response) {
   return res;
 }
 
+// Public pages (#203): /public/<token> and their gateway are anonymous. The
+// session cookie is removed from the request before any handler or layout
+// runs, so nothing downstream can read it; only the locale cookie is kept.
+const isPublicPath = (pathname: string) =>
+  pathname.startsWith("/public/") || pathname.startsWith("/api/public/");
+
+function anonymous(req: NextRequest) {
+  const headers = new Headers(req.headers);
+  const locale = req.cookies.get("NEXT_LOCALE")?.value;
+  headers.delete("cookie");
+  if (locale) headers.set("cookie", `NEXT_LOCALE=${encodeURIComponent(locale)}`);
+  return NextResponse.next({ request: { headers } });
+}
+
 async function route(req: NextRequest): Promise<Response> {
   const { pathname, search } = req.nextUrl;
+  if (isPublicPath(pathname)) return anonymous(req);
   if (pathname.startsWith("/api/"))
     return (await guardApi(req)) ?? NextResponse.next();
   if (
@@ -79,6 +94,7 @@ export const config = {
     "/api/auth/:path*",
     "/api/mcp",
     "/api/mcp/:path*",
+    "/api/public/:path*",
     "/((?!api/|_next/|c/|\\.well-known/|favicon\\.ico|robots\\.txt|opengraph-image|.*\\.[a-z0-9]+$).*)",
   ],
 };

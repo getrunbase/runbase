@@ -56,6 +56,8 @@ export type CodeHost = {
   live?: (fn: (objects: string[] | "*") => void) => () => void;
   // Full page: fills the rest of the screen and keys relayed to the iframe.
   screen?: boolean;
+  // Public page (#203): the runtime refuses the data SDK, only `call` works.
+  public?: boolean;
 };
 
 const TIMEOUT_MS = 10_000;
@@ -218,6 +220,7 @@ export function CodeFrame({
         css,
         params: readParams(id),
         locale: localeRef.current,
+        ...(hostRef.current?.public && { public: true }),
       });
     };
     // Timed out: an error banner rather than an endless spinner.

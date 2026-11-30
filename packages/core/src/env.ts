@@ -85,6 +85,7 @@ export const envSchema = z.object({
   IP_RATE_INGEST: int(600),
   IP_RATE_AUTH: int(60),
   IP_RATE_MCP: int(600),
+  IP_RATE_PUBLIC: int(120),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 
   // Code sandbox: shared secret between web/worker and the sandbox.
