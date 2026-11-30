@@ -203,6 +203,7 @@ export const mcpTools: {
     catalog: "blocks.list",
     // Excluded: step form dropdowns of the editor.
     options: null,
+    schema: "blocks.schema",
   },
   runs: {
     start: "runs.start",
