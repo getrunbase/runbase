@@ -61,6 +61,9 @@ export type CodeHost = {
 };
 
 const TIMEOUT_MS = 10_000;
+// Public pages (#203): a call may wait for the visitor to solve an
+// interactive Turnstile challenge before it reaches the server.
+const PUBLIC_TIMEOUT_MS = 120_000;
 const BUNDLE_TIMEOUT_MS = 30_000;
 const MAX_REPORTS_PER_SEC = 5;
 const stackOf = (s: unknown) =>
@@ -317,9 +320,11 @@ export function CodeFrame({
             error: errorText(limited, localeRef.current),
           });
         try {
+          const ms = hostRef.current!.public ? PUBLIC_TIMEOUT_MS : TIMEOUT_MS;
           const result = await withTimeout(
             hostRef.current!.call(id, { method: m.method, args: m.args }),
-            tRef.current("timeout", { ms: TIMEOUT_MS }),
+            tRef.current("timeout", { ms }),
+            ms,
           );
           send.current({ type: "result", id: m.id, result });
         } catch (x) {
