@@ -98,10 +98,16 @@ fonction classique :
 - `defineNode` ajoute au nœud une entrée `apiKey` : le **nom** du secret du
   workspace qui contient la clé, jamais sa valeur. `apiKey` est un nom
   d'entrée réservé.
-- Les utilisateurs rangent leurs clés dans **Paramètres › Secrets**, sous le
-  nom de leur choix. Dans l'étape, ils en choisissent une dans le champ de clé
-  API, ou en créent une depuis ce champ. Plusieurs comptes d'un même service
+- Les utilisateurs rangent leurs clés dans **Paramètres › Identifiants**,
+  sous le nom de leur choix. Dans l'étape, ils en choisissent une dans le
+  champ de clé API. Les admins peuvent aussi en créer une depuis ce champ ;
+  les membres choisissent parmi les clés existantes et demandent à un admin
+  d'ajouter celle qui manque. Plusieurs comptes d'un même service
   cohabitent : chaque étape choisit sa clé.
+- Une nouvelle étape reprend la clé d'une étape précédente du même
+  connecteur dans le workflow. Sinon le champ reste vide : Runbase ne
+  présélectionne jamais un secret qui pourrait appartenir à un autre
+  service.
 - Les agents remplissent la même entrée via MCP : `secrets.list` renvoie les
   noms des secrets (jamais les valeurs), puis l'agent écrit
   `"apiKey": "<nom du secret>"` dans l'entrée de l'étape.
@@ -111,6 +117,73 @@ fonction classique :
   demande de choisir la clé API dans l'étape.
 - N'écrivez jamais de nom de secret fixe comme `ACME_TOKEN` dans le code, le
   README ou un message d'erreur.
+
+## Choix et formulaires dynamiques
+
+Certaines entrées dépendent du compte ou d'une autre entrée : les onglets
+d'un tableur, les acteurs d'un compte Apify, les champs de l'acteur choisi.
+Déclarez des chargeurs à côté des entrées ; ils reçoivent les entrées déjà
+remplies et le même `ctx` que `run` (`ctx.fetch`, `ctx.apiKey`) :
+
+```ts
+import { defineNode, OPTIONS_QUERY } from "@getrunbase/node-sdk";
+
+export const runJob = defineNode({
+  id: "acme.run_job",
+  // ...
+  inputs: z.object({
+    jobId: z.string().min(1),
+    params: z.record(z.string(), z.unknown()).default({}),
+  }),
+  // Dropdown of `jobId`. What the user types in it arrives as
+  // input[OPTIONS_QUERY]: search a large catalog server side.
+  options: {
+    jobId: async (input, ctx) => {
+      const q = String(input[OPTIONS_QUERY] ?? "");
+      const res = await ctx.fetch(
+        `https://api.acme.com/jobs?search=${encodeURIComponent(q)}`,
+        { headers: { authorization: `Bearer ${ctx.apiKey}` } },
+      );
+      const { items } = (await res.json()) as {
+        items: { id: string; name: string }[];
+      };
+      return items.map((j) => ({ value: j.id, label: j.name }));
+    },
+  },
+  // Typed form of the object input `params`, built from the picked job.
+  schemas: {
+    params: async (input, ctx) => {
+      if (!input.jobId) return { type: "object", properties: {} };
+      const res = await ctx.fetch(
+        `https://api.acme.com/jobs/${encodeURIComponent(String(input.jobId))}/schema`,
+        { headers: { authorization: `Bearer ${ctx.apiKey}` } },
+      );
+      return { ...((await res.json()) as object), type: "object" };
+    },
+  },
+  run: async (input, ctx) => {
+    // ...
+  },
+});
+```
+
+- `options` renvoie `{ value, label }[]`. Le formulaire de l'étape affiche
+  une liste déroulante avec recherche, rechargée quand les autres entrées
+  changent. Une valeur enregistrée absente de la liste est redemandée avec
+  cette valeur comme texte de recherche : renvoyez-la quand la recherche
+  correspond à un identifiant exact.
+- `schemas` renvoie un objet JSON Schema pour une entrée de type objet. Le
+  formulaire de l'étape affiche ses champs (texte, nombre, booléen, choix,
+  listes de textes ; les autres types passent par un éditeur JSON). Les
+  descriptions s'affichent en texte brut.
+- Rien n'est stocké : les chargeurs s'exécutent chaque fois que le
+  formulaire en a besoin, donc le formulaire suit le fournisseur. Le
+  fournisseur valide quand même l'entrée à l'exécution.
+- Les agents lisent la même entrée typée via MCP : `blocks.list` liste dans
+  `schemas` les entrées qui ont un chargeur de schéma, et `blocks.schema`
+  renvoie le schéma pour les entrées déjà choisies.
+- Testez les chargeurs avec `node.loadOptions(field, input, { fetch, apiKey })`
+  et `node.loadSchema(field, input, { fetch, apiKey })`.
 
 ## Connexions OAuth
 

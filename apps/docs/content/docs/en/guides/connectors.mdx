@@ -95,10 +95,14 @@ argument:
 - `defineNode` adds an `apiKey` input to the node: the **name** of the
   workspace secret that holds the key, never its value. `apiKey` is a
   reserved input name.
-- Users store their keys in **Settings › Secrets** under any name they like.
-  In the step, they pick one in the API key field, or create one from there.
-  Several accounts of the same service work side by side: each step picks
-  its own key.
+- Users store their keys in **Settings › Credentials** under any name they
+  like. In the step, they pick one in the API key field. Admins can also
+  create one from there; members pick among the existing ones and ask an
+  admin to add a missing key. Several accounts of the same service work side
+  by side: each step picks its own key.
+- A new step reuses the key of a previous step of the same connector in the
+  workflow. Otherwise the field stays empty: Runbase never preselects a
+  secret that may belong to another service.
 - Agents set the same input through MCP: `secrets.list` returns the secret
   names (never the values), then the agent writes
   `"apiKey": "<secret name>"` in the step input.
@@ -108,6 +112,70 @@ argument:
   key in the step.
 - Never write a fixed secret name such as `ACME_TOKEN` in the code, the
   README or an error message.
+
+## Dynamic choices and forms
+
+Some inputs depend on the account or on another input: the tabs of a
+spreadsheet, the actors of an Apify account, the fields of the picked actor.
+Declare loaders next to the inputs; they get the inputs already filled and
+the same `ctx` as `run` (`ctx.fetch`, `ctx.apiKey`):
+
+```ts
+import { defineNode, OPTIONS_QUERY } from "@getrunbase/node-sdk";
+
+export const runJob = defineNode({
+  id: "acme.run_job",
+  // ...
+  inputs: z.object({
+    jobId: z.string().min(1),
+    params: z.record(z.string(), z.unknown()).default({}),
+  }),
+  // Dropdown of `jobId`. What the user types in it arrives as
+  // input[OPTIONS_QUERY]: search a large catalog server side.
+  options: {
+    jobId: async (input, ctx) => {
+      const q = String(input[OPTIONS_QUERY] ?? "");
+      const res = await ctx.fetch(
+        `https://api.acme.com/jobs?search=${encodeURIComponent(q)}`,
+        { headers: { authorization: `Bearer ${ctx.apiKey}` } },
+      );
+      const { items } = (await res.json()) as {
+        items: { id: string; name: string }[];
+      };
+      return items.map((j) => ({ value: j.id, label: j.name }));
+    },
+  },
+  // Typed form of the object input `params`, built from the picked job.
+  schemas: {
+    params: async (input, ctx) => {
+      if (!input.jobId) return { type: "object", properties: {} };
+      const res = await ctx.fetch(
+        `https://api.acme.com/jobs/${encodeURIComponent(String(input.jobId))}/schema`,
+        { headers: { authorization: `Bearer ${ctx.apiKey}` } },
+      );
+      return { ...((await res.json()) as object), type: "object" };
+    },
+  },
+  run: async (input, ctx) => {
+    // ...
+  },
+});
+```
+
+- `options` returns `{ value, label }[]`. The step form shows a searchable
+  dropdown, reloaded when the other inputs change. A stored value missing
+  from the list is asked again with that value as search text, so return it
+  when the search matches an exact id.
+- `schemas` returns a JSON Schema object for an object input. The step form
+  renders its fields (text, number, boolean, choices, lists of text; other
+  types fall back to a JSON editor). Descriptions are shown as plain text.
+- Nothing is stored: loaders run each time the form needs them, so the form
+  follows the provider. The provider still validates the input at run time.
+- Agents read the same typed input through MCP: `blocks.list` lists the
+  inputs with a schema loader in `schemas`, and `blocks.schema` returns the
+  schema for the inputs already chosen.
+- Test loaders with `node.loadOptions(field, input, { fetch, apiKey })` and
+  `node.loadSchema(field, input, { fetch, apiKey })`.
 
 ## OAuth connections
 
