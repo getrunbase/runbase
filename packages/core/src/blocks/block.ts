@@ -180,6 +180,14 @@ export type Block<
     input: unknown,
     ctx: BlockContext,
   ) => Promise<BlockOption[]>;
+  // Object inputs whose JSON Schema is loaded on demand (connector nodes),
+  // and the loader: same call as `options`, returns an object JSON Schema.
+  schemaFields?: readonly string[];
+  schema?: (
+    field: string,
+    input: unknown,
+    ctx: BlockContext,
+  ) => Promise<Record<string, unknown>>;
   // Simulated result in dry run; by default, first branch and null output.
   simulate?: (input: z.infer<I>) => BlockResult<O>;
   run: (input: z.infer<I>, ctx: BlockContext) => Promise<BlockResult<O>>;

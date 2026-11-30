@@ -14,6 +14,8 @@ import {
   lastAiConfig,
   disconnect,
   formFields,
+  isNestedObject,
+  literalInputs,
   layout,
   parseValue,
   removeStep,
@@ -23,10 +25,7 @@ import {
 
 const onboarding = JSON.parse(
   readFileSync(
-    new URL(
-      "./fixtures/lead-qualification.json",
-      import.meta.url,
-    ),
+    new URL("./fixtures/lead-qualification.json", import.meta.url),
     "utf8",
   ),
 ).definition as Definition;
@@ -79,6 +78,46 @@ test("formFields derives controls from the JSON Schema", async () => {
   assert.deepEqual(kinds("ai.decide").prompt, "text");
   assert.equal(kinds("ai.decide").model, undefined);
   assert.deepEqual(kinds("http.request").method, "enum");
+});
+
+test("formFields keeps the property schema for nested object forms", () => {
+  const [cfg] = formFields({
+    type: "object",
+    properties: {
+      cfg: {
+        type: "object",
+        properties: {
+          n: { type: "integer" },
+          tags: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  });
+  assert.equal(cfg!.kind, "json");
+  assert.ok(isNestedObject(cfg!.schema));
+  assert.deepEqual(
+    formFields(cfg!.schema).map((f) => f.kind),
+    ["number", "list"],
+  );
+  assert.ok(!isNestedObject({ type: "object" }));
+});
+
+test("literalInputs leaves out variables, empty values and skipped keys", () => {
+  assert.deepEqual(
+    literalInputs(
+      {
+        a: "x",
+        b: "{{trigger.id}}",
+        c: "",
+        d: 2,
+        e: true,
+        f: { x: 1 },
+        g: "y",
+      },
+      ["g"],
+    ),
+    { a: "x", d: 2, e: true },
+  );
 });
 
 test("condition builder: operators by type and typed values", () => {
@@ -182,5 +221,8 @@ test("lastAiConfig: config of the last configured AI step", () => {
     ],
   };
   assert.deepEqual(lastAiConfig(def), ai);
-  assert.equal(lastAiConfig({ trigger: {}, steps: [{ id: "c", type: "ai.run" }] }), undefined);
+  assert.equal(
+    lastAiConfig({ trigger: {}, steps: [{ id: "c", type: "ai.run" }] }),
+    undefined,
+  );
 });

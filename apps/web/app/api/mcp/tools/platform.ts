@@ -172,8 +172,25 @@ export function definePlatformTools(server: McpServer, ctx: TenantContext) {
     "blocks.list",
     {
       description:
-        "Catalog of workflow blocks (kind: \"block\"): type, branches, input and output JSON schemas, including the workspace functions as fn.<name>. Also lists the triggers (kind: \"trigger\", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).",
+        'Catalog of workflow blocks (kind: "block"): type, branches, input and output JSON schemas (`schemas` lists object inputs whose fields come from blocks.schema), including the workspace functions as fn.<name>. Also lists the triggers (kind: "trigger", for definition.trigger) with their parameters as inputSchema. Deprecated blocks are omitted (they still run in existing workflows).',
     },
     () => run(() => blocksService.catalog(ctx)),
+  );
+  server.registerTool(
+    "blocks.schema",
+    {
+      description:
+        "Live JSON Schema of a dynamic object input of a connector block (listed in `schemas` by blocks.list), computed from the other inputs already chosen (e.g. the input of the picked actor). Fill that input with these fields; nothing is stored, call again when the other inputs change.",
+      inputSchema: z.object({
+        type: z.string().describe("Block type, e.g. node.apify.run_actor"),
+        field: z.string().describe("Input key listed in `schemas`"),
+        input: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("Inputs already chosen (connection included)"),
+      }),
+    },
+    ({ type, field, input }) =>
+      run(() => blocksService.schema(ctx, type, field, input ?? {})),
   );
 }
