@@ -162,7 +162,7 @@ test("options: a search queries the Apify Store", async () => {
   ]);
   assert.equal(
     calls[0]!.url,
-    "https://api.apify.com/v2/store?search=google%20maps&limit=50",
+    "https://api.apify.com/v2/store?search=google%20maps&limit=20",
   );
 });
 

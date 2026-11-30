@@ -89,7 +89,7 @@ const actorOptions = async (i: Record<string, unknown>, ctx: NodeContext) => {
   const search = typeof i.search === "string" ? i.search.trim() : "";
   if (search.includes("{{")) return [];
   const path = search
-    ? `/store?search=${enc(search)}&limit=50`
+    ? `/store?search=${enc(search)}&limit=20`
     : "/acts?limit=100&desc=1";
   const r = await api<{ data?: { items?: ActorItem[] } }>(ctx, "GET", path);
   return (r?.data?.items ?? [])
