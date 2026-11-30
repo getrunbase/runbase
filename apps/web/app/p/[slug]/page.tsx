@@ -59,6 +59,9 @@ export default async function PageView({
     <div className={PAGE_HOST}>
       {bar && <div className="px-4 pt-4 md:px-6">{bar}</div>}
       <LivePage
+        // Remount on draft/live switch or new version: the frame loads its
+        // bundle once per mount.
+        key={`${draft}:${src}`}
         id={page.id}
         draft={draft}
         shot={!!shot}
