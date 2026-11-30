@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.6](https://github.com/getrunbase/runbase/compare/v0.4.5...v0.4.6) (2026-11-30)
+
+
+### Features
+
+* public pages backed by public functions ([#207](https://github.com/getrunbase/runbase/issues/207)) ([5f2dc7e](https://github.com/getrunbase/runbase/commit/5f2dc7e2485f62b1da77facd856978581c1cb3b4))
+
+
+### Bug Fixes
+
+* **renderer:** wait for the page frame to repaint before the capture ([#201](https://github.com/getrunbase/runbase/issues/201)) ([e18a9fd](https://github.com/getrunbase/runbase/commit/e18a9fd6d84560a0047e8493ff80ebad636713b1))
+* **web:** reload the page frame when switching between draft and live ([#208](https://github.com/getrunbase/runbase/issues/208)) ([ee02714](https://github.com/getrunbase/runbase/commit/ee0271433c22f7058e93e0af6ea8088023f3e3ec))
+* **web:** wait for the whole request body in the middleware ([#206](https://github.com/getrunbase/runbase/issues/206)) ([c39f28c](https://github.com/getrunbase/runbase/commit/c39f28c3c1bf94bc591f498ad3bbd7d0efb513c0))
+
 ## [0.4.5](https://github.com/getrunbase/runbase/compare/v0.4.4...v0.4.5) (2026-11-30)
 
 
