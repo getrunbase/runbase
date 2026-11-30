@@ -23,7 +23,17 @@ async function guardApi(req: NextRequest) {
   if (Number(req.headers.get("content-length") ?? 0) > bodyMaxBytes())
     return tooLarge();
   const r = await ipRateLimit(bucket, clientIp(req.headers));
-  if (r.ok) return null;
+  if (r.ok) {
+    // Next 15 (Node middleware) tees the request body for the middleware and
+    // swaps it back for the route without awaiting the end of the upload
+    // (next-server.js: `requestData.body.finalize()` not awaited). A body still
+    // arriving when the route starts (payload split across TCP packets, e.g.
+    // GitHub webhooks) is then "disturbed" and the route fails with an HTML 500
+    // "Response body object should not be disturbed or locked". Reading the
+    // middleware copy to the end waits for the whole upload. Next 16 awaits it.
+    if (req.body) await req.arrayBuffer();
+    return null;
+  }
   return Response.json(
     { error: `Too many requests: retry in ${r.retryAfter} s` },
     { status: 429, headers: { "Retry-After": String(r.retryAfter) } },
